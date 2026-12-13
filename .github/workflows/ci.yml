@@ -1,0 +1,72 @@
+name: Internet Shop CI
+
+# По ТЗ тесты запускаются при каждом push в любую ветку и при pull request в main.
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Node.js ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 — версия курса, 24 — актуальная LTS локальной разработки.
+        node-version: ["22", "24"]
+
+    # Неопасные тестовые значения задаются прямо в workflow; production-секретов здесь нет.
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shop_test?schema=public
+      JWT_SECRET: ci-test-secret-0123456789abcdef0123456789abcdef
+      CORS_ORIGIN: http://allowed.example
+      LOG_LEVEL: silent
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d shop_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Run Jest and Supertest
+        run: npm test
+
+      - name: Check seed script
+        run: npm run db:seed

@@ -1,83 +1,89 @@
-import { API_URL } from "./config.js"
-import { getAccessToken, setGuest } from "./authState.js"
-import { navigate } from "./router.js"
+import { endSession, getToken } from "./session.js"
 
-const SESSION_EXPIRED = "Сессия истекла. Войдите снова."
+// Клиент раздаётся самим API, поэтому запросы идут на тот же origin.
+export const API_URL = "/api"
 
-export class APIError extends Error {
-  constructor(message, status) {
+let unauthorizedHandler = () => {}
+
+export class ApiError extends Error {
+  constructor(message, status, requestId) {
     super(message)
     this.status = status
+    this.requestId = requestId
   }
 }
 
-function getErrorMessage(data, status) {
-  const message = data?.error ?? data?.message ?? `HTTP ${status}`
-
-  if (Array.isArray(data?.details) && data.details.length > 0) {
-    const details = data.details.map((detail) => (
-      detail.fields ? `${detail.msg}: ${detail.fields.map((field) => field.path).join(", ")}` : detail.msg
-    ))
-
-    return `${message}: ${details.join(", ")}`
-  }
-
-  if (Array.isArray(data?.errors) && data.errors.length > 0) {
-    return `${message}: ${data.errors.join(", ")}`
-  }
-
-  return message
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler
 }
 
-function prepareBody(body) {
-  if (body === undefined) {
-    return { body: undefined, headers: {} }
+function errorMessage(data, status) {
+  const message = data?.error ?? `HTTP ${status}`
+
+  if (!Array.isArray(data?.details) || data.details.length === 0) {
+    return message
   }
 
-  if (body instanceof FormData) {
-    return { body, headers: {} }
-  }
+  const details = data.details.map((detail) => (
+    detail.fields ? `${detail.msg}: ${detail.fields.map((field) => field.path).join(", ")}` : detail.msg
+  ))
 
-  return {
-    body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
-  }
+  return `${message}: ${details.join("; ")}`
 }
 
-export async function apiFetch(path, { body, headers = {}, ...options } = {}) {
-  const token = getAccessToken()
-  const prepared = prepareBody(body)
+function buildUrl(path, query) {
+  const params = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== null && value !== "") {
+      params.set(key, value)
+    }
+  }
+
+  const search = params.toString()
+
+  return `${API_URL}${path}${search ? `?${search}` : ""}`
+}
+
+export async function api(path, { method = "GET", body, query } = {}) {
+  const token = getToken()
+  const headers = {}
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  if (body !== undefined && !(body instanceof FormData)) {
+    headers["Content-Type"] = "application/json"
+  }
+
   let response
 
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...options,
-      headers: {
-        ...prepared.headers,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-      body: prepared.body,
+    response = await fetch(buildUrl(path, query), {
+      method,
+      headers,
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     })
   } catch {
-    throw new APIError("Сервер недоступен или ответ заблокирован CORS (подробности в Console)", 0)
+    throw new ApiError("Сервер недоступен. Проверьте подключение и повторите попытку.", 0)
   }
 
-  let data = null
+  const data = await response.json().catch(() => null)
 
-  if (response.status !== 204) {
-    data = await response.json().catch(() => null)
-  }
-
+  // Токен отклонён (истёк или подделан): завершаем сеанс и отправляем на вход.
+  // Параллельные запросы с тем же токеном повторно сеанс не завершают.
   if (response.status === 401 && token) {
-    setGuest()
-    navigate("#/login", SESSION_EXPIRED)
+    if (getToken() === token) {
+      endSession()
+      unauthorizedHandler()
+    }
 
-    throw new APIError(SESSION_EXPIRED, 401)
+    throw new ApiError("Сессия истекла. Войдите снова.", 401)
   }
 
   if (!response.ok) {
-    throw new APIError(getErrorMessage(data, response.status), response.status)
+    throw new ApiError(errorMessage(data, response.status), response.status, data?.requestId)
   }
 
   return data

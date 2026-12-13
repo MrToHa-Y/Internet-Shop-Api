@@ -1,123 +1,103 @@
-import { API_URL } from "./config.js"
-import { getAuthState } from "./authState.js"
-import {
-  renderHome,
-  renderLogin,
-  renderProfile,
-  renderOrders,
-  renderAdmin,
-  renderForbidden,
-  renderLoading,
-  renderCors,
-} from "./views.js"
+import { isAdmin, isAuthenticated } from "./session.js"
+import * as admin from "./pages/admin.js"
+import * as auth from "./pages/auth.js"
+import * as cart from "./pages/cart.js"
+import * as catalog from "./pages/catalog.js"
+import * as orders from "./pages/orders.js"
+import * as product from "./pages/product.js"
+import * as profile from "./pages/profile.js"
+
+const ROUTES = [
+  { path: /^#\/$/, render: catalog.render },
+  { path: /^#\/products\/(\d+)$/, render: product.render },
+  { path: /^#\/cart$/, render: cart.render },
+  { path: /^#\/login$/, render: auth.renderLogin, guestOnly: true },
+  { path: /^#\/register$/, render: auth.renderRegister, guestOnly: true },
+  { path: /^#\/orders$/, render: orders.render, requiresAuth: true },
+  { path: /^#\/profile$/, render: profile.render, requiresAuth: true },
+  { path: /^#\/admin$/, render: admin.render, requiresAdmin: true },
+]
 
 const LOGIN_REQUIRED = "Войдите, чтобы открыть эту страницу."
 
-let loginMessage = ""
+// Сообщение и адрес возврата живут до следующего показа страницы входа.
+let pending = { message: "", returnTo: null, flash: "" }
 
-export function navigate(hash, message = "") {
-  loginMessage = message
-
+export function navigate(hash) {
   if (location.hash === hash) {
-    window.dispatchEvent(new HashChangeEvent("hashchange"))
-
-    return
+    renderCurrentRoute()
+  } else {
+    location.hash = hash
   }
-
-  location.hash = hash
 }
 
-export function requireUser() {
-  const auth = getAuthState()
-
-  if (auth.status !== "authenticated") {
-    navigate("#/login", LOGIN_REQUIRED)
-
-    return false
-  }
-
-  return true
+export function goToLogin(message = LOGIN_REQUIRED, returnTo = location.hash) {
+  pending = { ...pending, message, returnTo: returnTo === "#/login" ? null : returnTo }
+  navigate("#/login")
 }
 
-export function requireAdmin() {
-  const auth = getAuthState()
+export function takeLoginContext() {
+  const context = { message: pending.message, returnTo: pending.returnTo }
 
-  if (auth.status !== "authenticated") {
-    navigate("#/login", LOGIN_REQUIRED)
+  pending = { ...pending, message: "", returnTo: null }
 
-    return false
-  }
-
-  if (auth.user.role !== "admin") {
-    return false
-  }
-
-  return true
+  return context
 }
 
-export function renderRoute() {
-  const app = document.querySelector("#app")
-  const route = location.hash || "#/"
-  const auth = getAuthState()
+// Короткое сообщение для следующей страницы, например после оформления заказа.
+export function flash(message) {
+  pending.flash = message
+}
 
-  if (auth.status === "loading") {
-    renderLoading(app)
+export function takeFlash() {
+  const message = pending.flash
 
-    return "loading"
-  }
+  pending.flash = ""
 
-  if (route === "#/login") {
-    if (auth.status === "authenticated") {
-      navigate("#/profile")
+  return message
+}
 
-      return null
+function renderForbidden(root) {
+  root.innerHTML = `
+    <section class="panel">
+      <h1>403</h1>
+      <p class="lead">Недостаточно прав для этой страницы.</p>
+    </section>
+  `
+}
+
+function renderNotFound(root) {
+  root.innerHTML = `
+    <section class="panel">
+      <h1>404</h1>
+      <p class="lead">Страница не найдена. <a href="#/">Вернуться в каталог</a></p>
+    </section>
+  `
+}
+
+export function renderCurrentRoute() {
+  const root = document.querySelector("#app")
+  const hash = location.hash || "#/"
+
+  for (const route of ROUTES) {
+    const match = hash.match(route.path)
+
+    if (!match) continue
+
+    if (route.guestOnly && isAuthenticated()) {
+      return navigate("#/")
     }
 
-    const message = loginMessage
-
-    loginMessage = ""
-    renderLogin(app, message)
-
-    return "login"
-  }
-
-  if (route === "#/profile") {
-    if (!requireUser()) return null
-
-    renderProfile(app, auth.user)
-
-    return "profile"
-  }
-
-  if (route === "#/orders") {
-    if (!requireUser()) return null
-
-    renderOrders(app)
-
-    return "orders"
-  }
-
-  if (route === "#/admin") {
-    if (!requireAdmin()) {
-      if (getAuthState().status !== "authenticated") return null
-
-      renderForbidden(app)
-
-      return "forbidden"
+    if ((route.requiresAuth || route.requiresAdmin) && !isAuthenticated()) {
+      return goToLogin(LOGIN_REQUIRED, hash)
     }
 
-    renderAdmin(app)
+    if (route.requiresAdmin && !isAdmin()) {
+      return renderForbidden(root)
+    }
 
-    return "admin"
+    return route.render(root, match.slice(1))
   }
 
-  if (route === "#/cors") {
-    renderCors(app, { frontendUrl: location.href, backendUrl: API_URL })
-
-    return "cors"
-  }
-
-  renderHome(app)
-
-  return "home"
+  renderNotFound(root)
 }

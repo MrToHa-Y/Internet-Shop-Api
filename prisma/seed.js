@@ -40,10 +40,11 @@ function seedAccount(role, defaults) {
 async function seedCategories() {
   const bySlug = {}
 
+  // slug — постоянный идентификатор категории; название администратор может сменить.
   for (const { name, slug } of CATEGORIES) {
     const category = await prisma.category.upsert({
-      where: { name },
-      update: { slug },
+      where: { slug },
+      update: {},
       create: { name, slug },
     })
 

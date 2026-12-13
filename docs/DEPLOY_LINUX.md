@@ -13,6 +13,10 @@
 
 Время: 1–2 часа при первом развёртывании.
 
+Шаги 5–11, 13, 14, `update.sh` и `rollback.sh` проверены на Ubuntu 24.04 LTS (Node.js 22.24,
+PostgreSQL 16, Nginx 1.24, systemd) в контейнере. Шаги 2–4 (SSH, UFW, swap) и 12 (certbot)
+зависят от конкретного сервера и в контейнере не проверялись.
+
 Обозначения в командах:
 
 - `SERVER_IP` — публичный IP-адрес сервера;
@@ -562,7 +566,7 @@ SHELL=/bin/bash
 Проверить вручную ту же команду и восстановление в отдельную базу:
 
 ```bash
-sudo bash -c "sudo -u postgres pg_dump shop_db | gzip > /var/backups/internet-shop/manual.sql.gz"
+sudo bash -c "cd / && sudo -u postgres pg_dump shop_db | gzip > /var/backups/internet-shop/manual.sql.gz"
 sudo ls -lh /var/backups/internet-shop
 sudo -u postgres createdb shop_restore_check
 sudo bash -c "gunzip -c /var/backups/internet-shop/manual.sql.gz | sudo -u postgres psql -q shop_restore_check"
@@ -645,7 +649,7 @@ sudo bash deploy/linux/rollback.sh <commit>   # commit выводит update.sh 
 sudo systemctl stop internet-shop
 sudo -u postgres psql -c "DROP DATABASE shop_db;"
 sudo -u postgres psql -c "CREATE DATABASE shop_db OWNER shop_user ENCODING 'UTF8';"
-sudo bash -c "sudo -u postgres psql -q shop_db < /var/backups/internet-shop/<файл>.sql"
+sudo bash -c "cd / && sudo -u postgres psql -q shop_db < /var/backups/internet-shop/<файл>.sql"
 sudo bash deploy/linux/rollback.sh <commit>
 ```
 

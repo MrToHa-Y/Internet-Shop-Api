@@ -19,10 +19,12 @@ function productRow(product) {
       <td>${escapeHtml(product.name)}<br><small>${escapeHtml(product.category.name)}</small></td>
       <td>${formatPrice(product.price)}</td>
       <td>${product.inStock ? "да" : "нет"}</td>
-      <td class="row__actions">
-        <button type="button" class="small" data-edit="${product.id}">Изменить</button>
-        ${product.imageName ? `<button type="button" class="small" data-delete-image="${product.id}">Удалить фото</button>` : ""}
-        <button type="button" class="small" data-delete="${product.id}">Удалить</button>
+      <td>
+        <div class="row__actions">
+          <button type="button" class="small" data-edit="${product.id}">Изменить</button>
+          ${product.imageName ? `<button type="button" class="small" data-delete-image="${product.id}">Удалить фото</button>` : ""}
+          <button type="button" class="small" data-delete="${product.id}">Удалить</button>
+        </div>
       </td>
     </tr>
   `

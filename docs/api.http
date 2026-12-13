@@ -1,0 +1,135 @@
+# Коллекция запросов для REST Client (VS Code) / HTTP Client (JetBrains).
+# Для Render или VPS поменяйте @host.
+@host = http://localhost:3000
+@adminEmail = admin@example.com
+@adminPassword = AdminExample123!
+@userEmail = user1@example.com
+@userPassword = Example123!
+
+### Liveness
+GET {{host}}/api/health
+
+### Readiness (PostgreSQL)
+GET {{host}}/health/ready
+
+### Версия
+GET {{host}}/version
+
+### Регистрация
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "name": "Новый покупатель", "email": "buyer@example.com", "password": "BuyerPass123!" }
+
+### Вход администратора
+# @name adminLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{adminPassword}}" }
+
+### Вход покупателя
+# @name userLogin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{userEmail}}", "password": "{{userPassword}}" }
+
+### Текущий пользователь
+GET {{host}}/api/auth/me
+Authorization: Bearer {{userLogin.response.body.accessToken}}
+
+### Каталог с фильтрами
+GET {{host}}/api/products?category=Ноутбуки&inStock=true&minPrice=100000&maxPrice=500000
+
+### Поиск по названию
+GET {{host}}/api/products?search=monitor
+
+### Товар по id
+GET {{host}}/api/products/1
+
+### Несуществующий товар → 404
+GET {{host}}/api/products/999999
+
+### Создать товар без токена → 401
+POST {{host}}/api/products
+Content-Type: application/json
+
+{ "name": "USB Hub", "price": 12000, "categoryId": 1 }
+
+### Создать товар покупателем → 403
+POST {{host}}/api/products
+Authorization: Bearer {{userLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "USB Hub", "price": 12000, "categoryId": 1 }
+
+### Создать товар администратором → 201
+# @name createProduct
+POST {{host}}/api/products
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "USB Hub", "price": 12000, "categoryId": 1, "description": "4 порта USB 3.0" }
+
+### Некорректные данные → 400
+POST {{host}}/api/products
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "X", "price": 0, "categoryId": 1 }
+
+### Изменить товар
+PATCH {{host}}/api/products/{{createProduct.response.body.id}}
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "price": 11500, "inStock": true }
+
+### Загрузить изображение (файл photo.png рядом с коллекцией)
+POST {{host}}/api/products/{{createProduct.response.body.id}}/image
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: multipart/form-data; boundary=ShopBoundary
+
+--ShopBoundary
+Content-Disposition: form-data; name="image"; filename="photo.png"
+Content-Type: image/png
+
+< ./photo.png
+--ShopBoundary--
+
+### Изображение товара
+GET {{host}}/api/products/{{createProduct.response.body.id}}/image
+
+### Удалить товар
+DELETE {{host}}/api/products/{{createProduct.response.body.id}}
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+
+### Категории
+GET {{host}}/api/categories
+
+### Создать категорию
+POST {{host}}/api/categories
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Наушники" }
+
+### Оформить заказ
+POST {{host}}/api/orders
+Authorization: Bearer {{userLogin.response.body.accessToken}}
+Content-Type: application/json
+
+{ "items": [{ "productId": 1, "quantity": 2 }] }
+
+### Мои заказы
+GET {{host}}/api/orders/my
+Authorization: Bearer {{userLogin.response.body.accessToken}}
+
+### Все заказы (admin)
+GET {{host}}/api/orders
+Authorization: Bearer {{adminLogin.response.body.accessToken}}
+
+### Все заказы покупателем → 403
+GET {{host}}/api/orders
+Authorization: Bearer {{userLogin.response.body.accessToken}}

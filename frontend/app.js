@@ -2,7 +2,7 @@ import { api, onUnauthorized } from "./api.js"
 import { getCartCount, onCartChange } from "./cart.js"
 import { goToLogin, navigate, renderCurrentRoute } from "./router.js"
 import { endSession, getUser, isAuthenticated, onSessionChange, updateUser } from "./session.js"
-import { escapeHtml } from "./ui.js"
+import { emptyImage, escapeHtml } from "./ui.js"
 
 const LINKS = [
   { hash: "#/", label: "Каталог" },
@@ -62,6 +62,16 @@ document.querySelector("#navigation").addEventListener("click", (event) => {
   endSession()
   navigate("#/")
 })
+
+// Файл изображения может пропасть (временный диск Render) — показываем заглушку.
+// Событие error не всплывает, поэтому слушаем на фазе перехвата; inline onerror запрещён CSP.
+document.addEventListener("error", (event) => {
+  const image = event.target
+
+  if (image instanceof HTMLImageElement && image.dataset.productImage !== undefined) {
+    image.replaceWith(emptyImage(image.className))
+  }
+}, true)
 
 onUnauthorized(() => goToLogin("Сессия истекла. Войдите снова."))
 onSessionChange(renderNavigation)

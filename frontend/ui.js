@@ -43,7 +43,16 @@ export function productImageHtml(product, className = "thumb") {
     return `<span class="${className} ${className}--empty">нет фото</span>`
   }
 
-  return `<img class="${className}" src="${imageUrl(product)}" alt="${escapeHtml(product.name)}" loading="lazy">`
+  return `<img class="${className}" src="${imageUrl(product)}" alt="${escapeHtml(product.name)}" loading="lazy" data-product-image>`
+}
+
+export function emptyImage(className) {
+  const placeholder = document.createElement("span")
+
+  placeholder.className = `${className} ${className}--empty`
+  placeholder.textContent = "нет фото"
+
+  return placeholder
 }
 
 export function stockBadge(inStock) {

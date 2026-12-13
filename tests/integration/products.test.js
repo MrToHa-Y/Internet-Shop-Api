@@ -185,6 +185,17 @@ describe("product images", () => {
     expect(response.body.error).toBe("Unsupported file type")
   })
 
+  test("image over 5 MB → 413", async () => {
+    const oversized = Buffer.concat([PNG_IMAGE, Buffer.alloc(5 * 1024 * 1024)])
+    const response = await request(app)
+      .post(`/api/products/${data.products.mouse.id}/image`)
+      .set(bearer(adminToken))
+      .attach("image", oversized, { filename: "big.png", contentType: "image/png" })
+
+    expect(response.status).toBe(413)
+    expect(response.body.error).toBe("Image is too large")
+  })
+
   test("upload by regular user → 403", async () => {
     const response = await request(app)
       .post(`/api/products/${data.products.mouse.id}/image`)

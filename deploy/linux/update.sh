@@ -13,12 +13,12 @@ BACKUP_DIR=/var/backups/internet-shop
 BRANCH=${1:-main}
 
 as_app() {
-  sudo -u "$APP_USER" bash -c "cd '$APP_DIR' && set -a && source '$ENV_FILE' && set +a && $1"
+  sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && set -a && source '$ENV_FILE' && set +a && $1"
 }
 
 echo "== Текущее состояние"
 systemctl is-active "$SERVICE"
-PREVIOUS=$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse --short HEAD)
+PREVIOUS=$(sudo -u "$APP_USER" -H git -C "$APP_DIR" rev-parse --short HEAD)
 echo "Работает commit $PREVIOUS"
 
 echo "== Backup базы данных"
@@ -30,9 +30,9 @@ sudo -u postgres pg_dump "$DB_NAME" > "$BACKUP_FILE"
 ls -lh "$BACKUP_FILE"
 
 echo "== Получение новой версии ($BRANCH)"
-sudo -u "$APP_USER" git -C "$APP_DIR" fetch origin
-sudo -u "$APP_USER" git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
-CURRENT=$(sudo -u "$APP_USER" git -C "$APP_DIR" rev-parse --short HEAD)
+sudo -u "$APP_USER" -H git -C "$APP_DIR" fetch origin
+sudo -u "$APP_USER" -H git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
+CURRENT=$(sudo -u "$APP_USER" -H git -C "$APP_DIR" rev-parse --short HEAD)
 echo "Новый commit $CURRENT"
 
 echo "== Зависимости, Prisma Client и миграции"

@@ -11,11 +11,11 @@ ENV_FILE=/etc/internet-shop.env
 TARGET=${1:?Укажите commit, например: rollback.sh 1a2b3c4}
 
 as_app() {
-  sudo -u "$APP_USER" bash -c "cd '$APP_DIR' && set -a && source '$ENV_FILE' && set +a && $1"
+  sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && set -a && source '$ENV_FILE' && set +a && $1"
 }
 
-sudo -u "$APP_USER" git -C "$APP_DIR" log --oneline -5
-sudo -u "$APP_USER" git -C "$APP_DIR" checkout --detach "$TARGET"
+sudo -u "$APP_USER" -H git -C "$APP_DIR" log --oneline -5
+sudo -u "$APP_USER" -H git -C "$APP_DIR" checkout --detach "$TARGET"
 
 as_app "npm ci --omit=dev"
 as_app "npx prisma generate"

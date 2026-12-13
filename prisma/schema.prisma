@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique @db.VarChar(100)
+  slug     String?   @unique
+  products Product[]
+
+  @@map("categories")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model Product {
+  id          Int         @id @default(autoincrement())
+  name        String      @db.VarChar(150)
+  price       Int
+  description String?
+  inStock     Boolean     @default(true) @map("in_stock")
+  categoryId  Int         @map("category_id")
+  imageName   String?     @map("image_name")
+  imageMime   String?     @map("image_mime")
+  imageSize   Int?        @map("image_size")
+  orderItems  OrderItem[]
+  category    Category    @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("products")
+}
+
+model User {
+  id           Int          @id @default(autoincrement())
+  name         String       @db.VarChar(100)
+  email        String       @unique @db.VarChar(150)
+  passwordHash String       @map("password_hash")
+  role         String       @default("user")
+  orders       Order[]
+  profile      UserProfile?
+
+  @@map("users")
+}
+
+model UserProfile {
+  userId  Int     @id @map("user_id")
+  phone   String? @db.VarChar(30)
+  address String? @db.VarChar(250)
+  user    User    @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("user_profiles")
+}
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  userId    Int         @map("user_id")
+  status    String      @default("new") @db.VarChar(30)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  items     OrderItem[]
+  user      User        @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("orders")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model OrderItem {
+  orderId   Int     @map("order_id")
+  productId Int     @map("product_id")
+  quantity  Int
+  price     Int
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product   Product @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([orderId, productId])
+  @@map("order_items")
+}

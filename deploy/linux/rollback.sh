@@ -8,22 +8,33 @@ APP_DIR=/var/www/internet-shop
 APP_USER=shop
 SERVICE=internet-shop
 ENV_FILE=/etc/internet-shop.env
+RELEASE_FILE=/etc/internet-shop.release
 TARGET=${1:?Укажите commit, например: rollback.sh 1a2b3c4}
 
 as_app() {
   sudo -u "$APP_USER" -H bash -c "cd '$APP_DIR' && set -a && source '$ENV_FILE' && set +a && $1"
 }
 
-sudo -u "$APP_USER" -H git -C "$APP_DIR" log --oneline -5
-sudo -u "$APP_USER" -H git -C "$APP_DIR" checkout --detach "$TARGET"
+# Одна функция: git checkout может заменить этот файл во время выполнения.
+main() {
+  sudo -u "$APP_USER" -H git -C "$APP_DIR" log --oneline -5
+  sudo -u "$APP_USER" -H git -C "$APP_DIR" checkout --detach "$TARGET"
+  CURRENT=$(sudo -u "$APP_USER" -H git -C "$APP_DIR" rev-parse --short HEAD)
 
-as_app "npm ci --omit=dev"
-as_app "npx prisma generate"
+  as_app "npm ci --omit=dev --no-audit --no-fund"
+  as_app "npx prisma generate"
 
-systemctl restart "$SERVICE"
-sleep 3
-systemctl is-active "$SERVICE"
-curl -fsS http://127.0.0.1:3000/health/ready && echo
-as_app "node scripts/smoke-test.js http://127.0.0.1"
+  echo "APP_VERSION=$CURRENT" > "$RELEASE_FILE"
+  systemctl restart "$SERVICE"
+  sleep 3
+  systemctl is-active "$SERVICE"
+  curl -fsS http://127.0.0.1:3000/health/ready && echo
+  curl -fsS http://127.0.0.1/version && echo
+  as_app "node scripts/smoke-test.js http://127.0.0.1"
 
-echo "Откат на $TARGET выполнен. Вернуться к ветке: git -C $APP_DIR switch main"
+  echo "Откат на $CURRENT выполнен."
+  echo "Вернуться к ветке после исправления: sudo -u $APP_USER -H git -C $APP_DIR switch main"
+}
+
+main "$@"
+exit

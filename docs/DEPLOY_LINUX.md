@@ -416,6 +416,9 @@ run_as_shop "node backend/server.js"
 systemd запускает приложение при загрузке сервера, перезапускает при падении и собирает логи.
 
 ```bash
+# Метка версии для GET /version (дальше её обновляют update.sh и rollback.sh)
+echo "APP_VERSION=$(sudo -u shop -H git -C /var/www/internet-shop rev-parse --short HEAD)" | sudo tee /etc/internet-shop.release
+
 sudo cp /var/www/internet-shop/deploy/linux/internet-shop.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now internet-shop
@@ -431,6 +434,7 @@ systemctl status internet-shop --no-pager
 | `User`, `Group` | `shop` | процесс без прав root |
 | `WorkingDirectory` | `/var/www/internet-shop` | относительные пути (`storage/`) от корня проекта |
 | `EnvironmentFile` | `/etc/internet-shop.env` | переменные окружения |
+| `EnvironmentFile=-` | `/etc/internet-shop.release` | `APP_VERSION=<commit>` для `GET /version`; `-` — файл необязателен |
 | `ExecStart` | `/usr/bin/node .../backend/server.js` | команда запуска |
 | `Restart=on-failure`, `RestartSec=5` | | перезапуск через 5 с после падения |
 | `KillSignal=SIGTERM`, `TimeoutStopSec=20` | | приложению 10 с на graceful shutdown, systemd ждёт 20 |
@@ -587,8 +591,9 @@ sudo bash deploy/linux/update.sh          # или: sudo bash deploy/linux/updat
 2. делает `pg_dump` базы в `/var/backups/internet-shop`;
 3. `git pull --ff-only` — без merge-коммитов на сервере;
 4. `npm ci --omit=dev`, `npx prisma generate`, `npx prisma migrate deploy`;
-5. `systemctl restart internet-shop`;
-6. health-проверки напрямую (`:3000`) и через Nginx;
+5. если в репозитории изменился `internet-shop.service` — копирует его и выполняет `daemon-reload`;
+   записывает новый commit в `/etc/internet-shop.release`; `systemctl restart internet-shop`;
+6. health-проверки напрямую (`:3000`) и через Nginx, проверка, что `/version` показывает новый commit;
 7. smoke-тесты через Nginx;
 8. выводит последние логи и команду отката.
 

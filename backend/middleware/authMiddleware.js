@@ -1,4 +1,5 @@
-import { verifyAccessToken } from "../services/tokenService.js"
+import { AppError } from "../errors/AppError.js"
+import { tokenService } from "../services/index.js"
 
 function getBearerToken(req) {
   const header = req.headers.authorization
@@ -20,41 +21,35 @@ export function requireAuth(req, res, next) {
   const token = getBearerToken(req)
 
   if (!token) {
-    return res.status(401).json({
-      error: "Authentication required",
-    })
+    return next(new AppError("Authentication required", 401))
   }
 
   try {
-    const payload = verifyAccessToken(token)
+    const payload = tokenService.verify(token)
 
     req.user = {
       id: Number(payload.sub),
       role: payload.role,
     }
-
-    next()
   } catch {
-    return res.status(401).json({
-      error: "Invalid or expired token",
-    })
+    return next(new AppError("Invalid or expired token", 401))
   }
+
+  next()
 }
 
 export function requireRole(...allowedRoles) {
   return function (req, res, next) {
     if (!req.user) {
-      return res.status(401).json({
-        error: "Authentication required",
-      })
+      return next(new AppError("Authentication required", 401))
     }
 
     if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({
-        error: "Forbidden",
-      })
+      return next(new AppError("Forbidden", 403))
     }
 
     next()
   }
 }
+
+export const requireAdmin = [requireAuth, requireRole("admin")]

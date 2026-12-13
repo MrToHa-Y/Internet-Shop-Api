@@ -1,27 +1,31 @@
 import jwt from "jsonwebtoken"
 
-import { jwtConfig } from "../config/jwt.js"
+const ALGORITHM = "HS256"
 
-export function createAccessToken(user) {
-  return jwt.sign(
-    {
-      role: user.role,
+export function createTokenService({ secret, expiresIn, issuer, audience }) {
+  try {
+    jwt.sign({}, secret, { expiresIn })
+  } catch {
+    throw new Error(`JWT_EXPIRES_IN has invalid format: ${expiresIn}`)
+  }
+
+  return {
+    create(user) {
+      return jwt.sign({ role: user.role }, secret, {
+        algorithm: ALGORITHM,
+        subject: String(user.id),
+        issuer,
+        audience,
+        expiresIn,
+      })
     },
-    jwtConfig.secret,
-    {
-      algorithm: "HS256",
-      subject: String(user.id),
-      issuer: jwtConfig.issuer,
-      audience: jwtConfig.audience,
-      expiresIn: jwtConfig.expiresIn,
-    }
-  )
-}
 
-export function verifyAccessToken(token) {
-  return jwt.verify(token, jwtConfig.secret, {
-    algorithms: ["HS256"],
-    issuer: jwtConfig.issuer,
-    audience: jwtConfig.audience,
-  })
+    verify(token) {
+      return jwt.verify(token, secret, {
+        algorithms: [ALGORITHM],
+        issuer,
+        audience,
+      })
+    },
+  }
 }

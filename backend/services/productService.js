@@ -1,17 +1,13 @@
-import { prisma } from "../config/prisma.js"
-import { AppError } from "../errors/AppError.js"
-import { isPossibleId } from "../validators/idValidator.js"
-import { removeStoredImage } from "./productImageService.js"
+import { AppError, PRISMA_ERRORS } from "../errors/AppError.js"
+import { escapeLikePattern } from "../utils/likePattern.js"
 
-const WITH_CATEGORY = {
-  category: true,
-}
-const PRODUCT_LIST_FIELDS = {
+export const PRODUCT_FIELDS = {
   id: true,
   name: true,
   price: true,
   description: true,
   inStock: true,
+  categoryId: true,
   imageName: true,
   imageMime: true,
   imageSize: true,
@@ -23,35 +19,7 @@ const PRODUCT_LIST_FIELDS = {
   },
 }
 
-const FOREIGN_KEY_ERROR = "P2003"
-const RECORD_NOT_FOUND_ERROR = "P2025"
-
-// Границы типа INTEGER: Prisma не примет в фильтре цены значение вне их.
-const MIN_INT = -2147483648
-const MAX_INT = 2147483647
-
-// Несуществующий categoryId отклоняет внешний ключ. Клиент должен получить
-// 400 с понятным сообщением, а не 500.
-function toProductError(error) {
-  if (error.code === FOREIGN_KEY_ERROR) {
-    return new AppError("Category not found", 400)
-  }
-
-  return error
-}
-
-function toIntBound(value) {
-  return Math.min(Math.max(value, MIN_INT), MAX_INT)
-}
-
-// Поиск без учёта регистра Prisma выполняет через ILIKE, где % и _ —
-// шаблоны. Экранируем их, чтобы ?category=% не вернул все товары.
-function escapeLikePattern(value) {
-  return value.replace(/[\\%_]/g, "\\$&")
-}
-
-export async function getAllProducts(filters = {}) {
-  const { category, inStock, minPrice, maxPrice } = filters
+export function buildProductFilter({ category, search, inStock, minPrice, maxPrice } = {}) {
   const where = {}
 
   if (category !== undefined) {
@@ -63,116 +31,112 @@ export async function getAllProducts(filters = {}) {
     }
   }
 
+  if (search !== undefined) {
+    where.name = {
+      contains: escapeLikePattern(search),
+      mode: "insensitive",
+    }
+  }
+
   if (inStock !== undefined) {
     where.inStock = inStock
   }
 
   if (minPrice !== undefined || maxPrice !== undefined) {
-    where.price = {}
+    where.price = {
+      ...(minPrice !== undefined ? { gte: minPrice } : {}),
+      ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+    }
   }
 
-  if (minPrice !== undefined) {
-    where.price.gte = toIntBound(Math.ceil(minPrice))
+  return where
+}
+
+function toProductError(error) {
+  if (error.code === PRISMA_ERRORS.NOT_FOUND) {
+    return new AppError("Product not found", 404)
   }
 
-  if (maxPrice !== undefined) {
-    where.price.lte = toIntBound(Math.floor(maxPrice))
+  // Несуществующий categoryId отклоняет внешний ключ: это ошибка клиента.
+  if (error.code === PRISMA_ERRORS.FOREIGN_KEY) {
+    return new AppError("Category not found", 400)
   }
 
-  return prisma.product.findMany({
-    where,
-    select: PRODUCT_LIST_FIELDS,
-    orderBy: {
-      id: "asc",
+  return error
+}
+
+export function createProductService({ db, images }) {
+  return {
+    list(filters) {
+      return db.product.findMany({
+        where: buildProductFilter(filters),
+        select: PRODUCT_FIELDS,
+        orderBy: { id: "asc" },
+      })
     },
-  })
-}
 
-export async function findProductById(id) {
-  if (!isPossibleId(id)) {
-    return null
-  }
+    async getById(id) {
+      const product = await db.product.findUnique({
+        where: { id },
+        select: PRODUCT_FIELDS,
+      })
 
-  return prisma.product.findUnique({
-    where: {
-      id,
+      if (!product) {
+        throw new AppError("Product not found", 404)
+      }
+
+      return product
     },
-    include: WITH_CATEGORY,
-  })
-}
 
-export async function addProduct(data) {
-  try {
-    return await prisma.product.create({
-      data: {
-        name: data.name,
-        price: data.price,
-        description: data.description ?? null,
-        categoryId: data.categoryId,
-        inStock: data.inStock,
-      },
-      include: WITH_CATEGORY,
-    })
-  } catch (error) {
-    throw toProductError(error)
+    async create({ name, price, description, categoryId, inStock }) {
+      try {
+        return await db.product.create({
+          data: {
+            name,
+            price,
+            description: description ?? null,
+            categoryId,
+            inStock: inStock ?? true,
+          },
+          select: PRODUCT_FIELDS,
+        })
+      } catch (error) {
+        throw toProductError(error)
+      }
+    },
+
+    async update(id, changes) {
+      try {
+        return await db.product.update({
+          where: { id },
+          data: changes,
+          select: PRODUCT_FIELDS,
+        })
+      } catch (error) {
+        throw toProductError(error)
+      }
+    },
+
+    async remove(id) {
+      let deleted
+
+      try {
+        deleted = await db.product.delete({
+          where: { id },
+          select: PRODUCT_FIELDS,
+        })
+      } catch (error) {
+        // Внешний ключ не даёт удалить товар, который уже есть в заказах.
+        if (error.code === PRISMA_ERRORS.FOREIGN_KEY) {
+          throw new AppError("Product is used in orders", 409)
+        }
+
+        throw toProductError(error)
+      }
+
+      await images.remove(deleted.imageName)
+
+      return deleted
+    },
   }
-}
-
-export async function updateProductById(id, changes) {
-  const existing = await findProductById(id)
-
-  if (!existing) {
-    return null
-  }
-
-  try {
-    return await prisma.product.update({
-      where: {
-        id,
-      },
-      data: changes,
-      include: WITH_CATEGORY,
-    })
-  } catch (error) {
-    // Товар могли удалить между проверкой и изменением.
-    if (error.code === RECORD_NOT_FOUND_ERROR) {
-      return null
-    }
-
-    throw toProductError(error)
-  }
-}
-
-export async function deleteProductById(id) {
-  const existing = await findProductById(id)
-
-  if (!existing) {
-    return null
-  }
-
-  let deleted
-
-  try {
-    deleted = await prisma.product.delete({
-      where: {
-        id,
-      },
-      include: WITH_CATEGORY,
-    })
-  } catch (error) {
-    if (error.code === RECORD_NOT_FOUND_ERROR) {
-      return null
-    }
-
-    // Внешний ключ не даёт удалить товар, который уже есть в заказах.
-    if (error.code === FOREIGN_KEY_ERROR) {
-      throw new AppError("Product is used in orders", 409)
-    }
-
-    throw error
-  }
-
-  await removeStoredImage(deleted.imageName)
-
-  return deleted
 }

@@ -1,13 +1,25 @@
 {
-  "name": "express-shop",
-  "version": "9.0.0",
-  "description": "Учебный Internet Shop: Express REST API и frontend",
+  "name": "internet-shop-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Internet Shop: REST API (Express, Prisma, PostgreSQL) и клиентское приложение",
   "main": "backend/server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "start": "tsx backend/server.js",
-    "dev": "tsx watch backend/server.js",
-    "frontend": "node scripts/frontend-server.js"
+    "start": "node backend/server.js",
+    "dev": "node --watch backend/server.js | pino-pretty",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "test:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js tests/unit",
+    "test:integration": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand tests/integration",
+    "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
+    "prisma:generate": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "node prisma/seed.js",
+    "db:test:prepare": "node --env-file=.env.test node_modules/prisma/build/index.js migrate deploy",
+    "smoke": "node scripts/smoke-test.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -21,13 +33,13 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "prisma": "^7.10.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/pg": "^8.23.1",
-    "prisma": "^7.10.1",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "jest": "^30.5.2",
+    "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2"
   }
 }

@@ -1,83 +1,14 @@
-import { prisma } from "../config/prisma.js"
 import { AppError } from "../errors/AppError.js"
-import { isPossibleId } from "../validators/idValidator.js"
 
-const WITH_ITEMS = {
-  items: {
-    include: {
-      product: true,
+const ORDER_INCLUDE = {
+  user: {
+    // user: true вернул бы и passwordHash, поэтому поля перечислены.
+    select: {
+      id: true,
+      name: true,
+      email: true,
     },
   },
-}
-
-export async function getAllOrders() {
-  return prisma.order.findMany({
-    include: WITH_ITEMS,
-    orderBy: {
-      id: "asc",
-    },
-  })
-}
-
-export async function findOrderById(id) {
-  if (!isPossibleId(id)) {
-    return null
-  }
-
-  return prisma.order.findUnique({
-    where: {
-      id,
-    },
-    include: {
-      user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
-      },
-      items: {
-        include: {
-          product: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-        },
-        orderBy: {
-          product: {
-            name: "asc",
-          },
-        },
-      },
-    },
-  })
-}
-
-export async function getOrderDetails(id) {
-  const order = await findOrderById(id)
-
-  if (!order) {
-    return null
-  }
-
-  return withTotal(order)
-}
-
-function withTotal(order) {
-  const total = order.items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0
-  )
-
-  return {
-    ...order,
-    total,
-  }
-}
-
-const OWN_ORDER_ITEMS = {
   items: {
     include: {
       product: {
@@ -93,124 +24,133 @@ const OWN_ORDER_ITEMS = {
   },
 }
 
-export async function findOrdersByUser(userId) {
-  const orders = await prisma.order.findMany({
-    where: { userId },
-    include: OWN_ORDER_ITEMS,
-    orderBy: {
-      id: "desc",
-    },
-  })
-
-  return orders.map(withTotal)
+export function calculateOrderTotal(items) {
+  return items.reduce((sum, item) => sum + item.price * item.quantity, 0)
 }
 
-export async function findOwnOrder(orderId, userId) {
-  if (!isPossibleId(orderId)) {
-    return null
+function withTotal(order) {
+  return {
+    ...order,
+    total: calculateOrderTotal(order.items),
   }
-
-  const order = await prisma.order.findFirst({
-    where: {
-      id: orderId,
-      userId,
-    },
-    include: OWN_ORDER_ITEMS,
-  })
-
-  return order ? withTotal(order) : null
 }
 
-export async function createOrder(userId, items) {
-  const order = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({
-      where: { id: userId },
+export function createOrderService({ db }) {
+  async function getById(id) {
+    const order = await db.order.findUnique({
+      where: { id },
+      include: ORDER_INCLUDE,
     })
 
-    if (!user) {
-      throw new AppError("User not found", 404)
+    if (!order) {
+      throw new AppError("Order not found", 404)
     }
 
-    const order = await tx.order.create({
-      data: {
-        userId,
-        status: "new",
-      },
-    })
+    return withTotal(order)
+  }
 
-    for (const item of items) {
-      const product = await tx.product.findUnique({
-        where: { id: item.productId },
-      })
+  return {
+    async listAll({ productId } = {}) {
+      if (productId !== undefined) {
+        const product = await db.product.findUnique({
+          where: { id: productId },
+          select: { id: true },
+        })
 
-      if (!product || !product.inStock) {
-        throw new AppError(`Product ${item.productId} is unavailable`, 400)
+        if (!product) {
+          throw new AppError("Product not found", 404)
+        }
       }
 
-      await tx.orderItem.create({
-        data: {
-          orderId: order.id,
-          productId: product.id,
-          quantity: item.quantity,
-          price: product.price,
-        },
+      const orders = await db.order.findMany({
+        where: productId !== undefined ? { items: { some: { productId } } } : {},
+        include: ORDER_INCLUDE,
+        orderBy: { id: "desc" },
       })
-    }
 
-    return tx.order.findUnique({
-      where: { id: order.id },
-      include: {
-        // user: true вернул бы и passwordHash, поэтому поля перечислены.
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
+      return orders.map(withTotal)
+    },
+
+    getById,
+
+    async getItems(id) {
+      const order = await getById(id)
+
+      return order.items.map((item) => ({
+        id: item.product.id,
+        name: item.product.name,
+        quantity: item.quantity,
+        price: item.price,
+        lineTotal: item.quantity * item.price,
+      }))
+    },
+
+    async listForUser(userId) {
+      const orders = await db.order.findMany({
+        where: { userId },
+        include: ORDER_INCLUDE,
+        orderBy: { id: "desc" },
+      })
+
+      return orders.map(withTotal)
+    },
+
+    async getOwn(orderId, userId) {
+      const order = await db.order.findFirst({
+        where: { id: orderId, userId },
+        include: ORDER_INCLUDE,
+      })
+
+      if (!order) {
+        throw new AppError("Order not found", 404)
+      }
+
+      return withTotal(order)
+    },
+
+    // Цену позиции берём из базы, а не из запроса клиента.
+    async create(userId, items) {
+      const order = await db.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: { id: true },
+        })
+
+        if (!user) {
+          throw new AppError("User not found", 404)
+        }
+
+        const products = await tx.product.findMany({
+          where: { id: { in: items.map((item) => item.productId) } },
+          select: { id: true, price: true, inStock: true },
+        })
+        const byId = new Map(products.map((product) => [product.id, product]))
+
+        const lines = items.map((item) => {
+          const product = byId.get(item.productId)
+
+          if (!product || !product.inStock) {
+            throw new AppError(`Product ${item.productId} is unavailable`, 400)
+          }
+
+          return {
+            productId: product.id,
+            quantity: item.quantity,
+            price: product.price,
+          }
+        })
+
+        return tx.order.create({
+          data: {
+            userId,
+            status: "new",
+            items: { create: lines },
           },
-        },
-        items: {
-          include: {
-            product: true,
-          },
-          orderBy: {
-            productId: "asc",
-          },
-        },
-      },
-    })
-  })
+          include: ORDER_INCLUDE,
+        })
+      })
 
-  return withTotal(order)
-}
-
-export async function getOrderItems(id) {
-  const order = await findOrderById(id)
-
-  if (!order) {
-    return null
+      return withTotal(order)
+    },
   }
-
-  return order.items.map((item) => ({
-    id: item.product.id,
-    name: item.product.name,
-    quantity: item.quantity,
-    price: item.price,
-    lineTotal: item.quantity * item.price,
-  }))
-}
-
-export async function findOrdersByProduct(productId) {
-  return prisma.order.findMany({
-    where: {
-      items: {
-        some: {
-          productId,
-        },
-      },
-    },
-    include: WITH_ITEMS,
-    orderBy: {
-      id: "asc",
-    },
-  })
 }

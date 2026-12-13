@@ -1,30 +1,12 @@
-import "dotenv/config"
+import { env } from "./env.js"
 
-function readFrontendOrigin() {
-  const value = process.env.FRONTEND_ORIGIN?.trim()
-
-  if (!value) {
-    throw new Error("FRONTEND_ORIGIN is not set in .env")
-  }
-
-  let origin
-
-  try {
-    origin = new URL(value).origin
-  } catch {
-    throw new Error(`FRONTEND_ORIGIN is not a valid URL: ${value}`)
-  }
-
-  if (origin !== value) {
-    throw new Error(`FRONTEND_ORIGIN must be an origin without path or trailing slash, for example ${origin}`)
-  }
-
-  return value
-}
-
+// Клиентское приложение раздаётся самим API (тот же origin), поэтому CORS
+// нужен только сторонним клиентам из списка CORS_ORIGIN. Пустой список
+// означает, что браузер не допустит чтение ответа с чужого origin.
 export const corsOptions = {
-  origin: readFrontendOrigin(),
-  credentials: true,
+  origin: env.corsOrigins.length > 0 ? env.corsOrigins : false,
   methods: ["GET", "POST", "PATCH", "DELETE"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+  exposedHeaders: ["X-Request-Id"],
+  maxAge: 600,
 }

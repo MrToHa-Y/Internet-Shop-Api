@@ -1,5 +1,7 @@
 import { matchedData, validationResult } from "express-validator"
 
+import { AppError } from "../errors/AppError.js"
+
 function describeError(error) {
   if (error.type === "unknown_fields") {
     return {
@@ -22,10 +24,7 @@ export function validateRequest(req, res, next) {
   const result = validationResult(req)
 
   if (!result.isEmpty()) {
-    return res.status(400).json({
-      error: "Validation failed",
-      details: result.array().map(describeError),
-    })
+    return next(new AppError("Validation failed", 400, result.array().map(describeError)))
   }
 
   req.validated = matchedData(req, {
@@ -41,14 +40,11 @@ export function requireAnyField(fields) {
       return next()
     }
 
-    res.status(400).json({
-      error: "Validation failed",
-      details: [
-        {
-          msg: `at least one of ${fields.join(", ")} is required`,
-          location: "body",
-        },
-      ],
-    })
+    next(new AppError("Validation failed", 400, [
+      {
+        msg: `at least one of ${fields.join(", ")} is required`,
+        location: "body",
+      },
+    ]))
   }
 }

@@ -1,9 +1,9 @@
 import * as argon2 from "argon2"
 
-export async function hashPassword(password) {
+export function hash(password) {
   return argon2.hash(password)
 }
 
-export async function verifyPassword(passwordHash, password) {
+export function verify(passwordHash, password) {
   return argon2.verify(passwordHash, password)
 }

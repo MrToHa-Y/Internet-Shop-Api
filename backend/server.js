@@ -1,43 +1,69 @@
-import express from "express"
-import cors from "cors"
-import helmet from "helmet"
+import { app } from "./app.js"
+import { env } from "./config/env.js"
+import { logger } from "./config/logger.js"
+import { prisma } from "./config/prisma.js"
 
-import { corsOptions } from "./config/cors.js"
-import logger from "./middleware/logger.js"
-import requestTime from "./middleware/requestTime.js"
-import { apiLimiter } from "./middleware/rateLimiters.js"
-import { notFound } from "./middleware/notFound.js"
-import { errorHandler } from "./middleware/errorHandler.js"
-import infoRoutes from "./routes/infoRoutes.js"
-import productRoutes from "./routes/productRoutes.js"
-import categoryRoutes from "./routes/categoryRoutes.js"
-import orderRoutes from "./routes/orderRoutes.js"
-import authRoutes from "./routes/authRoutes.js"
-import demoRoutes from "./routes/demoRoutes.js"
+const SHUTDOWN_TIMEOUT_MS = 10_000
 
-const app = express()
-const PORT = process.env.PORT || 3000
+logger.info({
+  nodeEnv: env.nodeEnv,
+  nodeVersion: process.version,
+  port: env.port,
+  databaseConfigured: Boolean(env.databaseUrl),
+  corsOrigins: env.corsOrigins,
+  trustProxy: env.trustProxy,
+}, "Application starting")
 
-app.use(logger)
-app.use(requestTime)
-app.use(helmet())
-app.use(cors(corsOptions))
-app.use("/api", apiLimiter)
-app.use(express.json({
-  limit: "100kb",
-}))
+const server = app.listen(env.port, env.host, () => {
+  logger.info({ host: env.host, port: env.port }, "HTTP server started")
+})
 
-app.use("/", infoRoutes)
-app.use("/api/products", productRoutes)
-app.use("/api/categories", categoryRoutes)
-app.use("/api/orders", orderRoutes)
-app.use("/api/auth", authRoutes)
-app.use("/api/demo-cookie", demoRoutes)
+server.on("error", (error) => {
+  logger.fatal({ err: error }, "HTTP server failed to start")
+  process.exit(1)
+})
 
-app.use(notFound)
+let shuttingDown = false
 
-app.use(errorHandler)
+function shutdown(signal) {
+  if (shuttingDown) return
 
-app.listen(PORT, () => {
-  console.log(`Server: http://localhost:${PORT}`)
+  shuttingDown = true
+  logger.info({ signal }, "Shutdown started")
+
+  const forceTimer = setTimeout(() => {
+    logger.fatal("Graceful shutdown timeout")
+    server.closeAllConnections()
+    process.exit(1)
+  }, SHUTDOWN_TIMEOUT_MS)
+
+  forceTimer.unref()
+
+  // close() перестаёт принимать соединения и ждёт завершения активных запросов.
+  server.close(async (error) => {
+    if (error) {
+      logger.error({ err: error }, "HTTP server close failed")
+      process.exitCode = 1
+    }
+
+    await prisma.$disconnect()
+    logger.info("Shutdown completed")
+  })
+
+  server.closeIdleConnections()
+}
+
+process.once("SIGTERM", () => shutdown("SIGTERM"))
+process.once("SIGINT", () => shutdown("SIGINT"))
+
+// После непойманной ошибки состояние процесса неизвестно: завершаемся,
+// а systemd или Render перезапустят сервис.
+process.on("uncaughtException", (error) => {
+  logger.fatal({ err: error }, "Uncaught exception")
+  process.exit(1)
+})
+
+process.on("unhandledRejection", (reason) => {
+  logger.fatal({ err: reason }, "Unhandled promise rejection")
+  process.exit(1)
 })

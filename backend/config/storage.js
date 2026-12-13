@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 
-export const productImageDir = fileURLToPath(new URL("../../storage/product-images", import.meta.url))
+import { env } from "./env.js"
+
+export const productImageDir = env.uploadDir
 
 mkdirSync(productImageDir, {
   recursive: true,

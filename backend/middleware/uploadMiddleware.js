@@ -1,9 +1,10 @@
 import multer from "multer"
+
 import { productImageDir } from "../config/storage.js"
 import { AppError } from "../errors/AppError.js"
 import { createImageFilename } from "../utils/fileNames.js"
 
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+export const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 
 const allowedMimeTypes = new Set([
   "image/jpeg",
@@ -15,6 +16,7 @@ const storage = multer.diskStorage({
     callback(null, productImageDir)
   },
 
+  // Имя файла генерирует сервер: исходное имя клиента не используется.
   filename(req, file, callback) {
     callback(null, createImageFilename(file.mimetype))
   },
@@ -28,7 +30,7 @@ function fileFilter(req, file, callback) {
   callback(null, true)
 }
 
-export const uploadProductImage = multer({
+const receiveImageField = multer({
   storage,
   fileFilter,
   limits: {
@@ -36,14 +38,12 @@ export const uploadProductImage = multer({
     files: 1,
     fields: 5,
   },
-})
-
-const receiveImageField = uploadProductImage.single("image")
+}).single("image")
 
 export function receiveProductImage(req, res, next) {
   receiveImageField(req, res, (error) => {
     if (error && !(error instanceof multer.MulterError) && !(error instanceof AppError) && !error.errno) {
-      console.error(`Multipart error: ${error.message}`)
+      req.log.warn({ reason: error.message }, "Malformed multipart body")
 
       return next(new AppError("Malformed multipart/form-data body", 400))
     }

@@ -1,38 +1,37 @@
-import "dotenv/config"
-
 import { rateLimit } from "express-rate-limit"
 
-const WINDOW_MS = 15 * 60 * 1000
+import { env } from "../config/env.js"
 
-function readLimit(name, fallback) {
-  const raw = process.env[name]?.trim()
+const FIFTEEN_MINUTES = 15 * 60 * 1000
+const ONE_HOUR = 60 * 60 * 1000
 
-  if (!raw) {
-    return fallback
-  }
-
-  const value = Number(raw)
-
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`${name} must be a positive integer`)
-  }
-
-  return value
+function createLimiter({ windowMs, limit, message, ...options }) {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: message },
+    ...options,
+  })
 }
 
-export const apiLimiter = rateLimit({
-  windowMs: WINDOW_MS,
-  limit: readLimit("API_RATE_LIMIT", 300),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: "Too many requests, please try again later" },
+export const apiLimiter = createLimiter({
+  windowMs: FIFTEEN_MINUTES,
+  limit: env.rateLimits.api,
+  message: "Too many requests, please try again later",
 })
 
-export const loginLimiter = rateLimit({
-  windowMs: WINDOW_MS,
-  limit: readLimit("LOGIN_RATE_LIMIT", 10),
-  standardHeaders: true,
-  legacyHeaders: false,
+// Удачные входы не расходуют лимит: ограничиваем только подбор пароля.
+export const loginLimiter = createLimiter({
+  windowMs: FIFTEEN_MINUTES,
+  limit: env.rateLimits.login,
   skipSuccessfulRequests: true,
-  message: { error: "Too many login attempts, please try again later" },
+  message: "Too many login attempts, please try again later",
+})
+
+export const registerLimiter = createLimiter({
+  windowMs: ONE_HOUR,
+  limit: env.rateLimits.register,
+  message: "Too many registrations from this address, please try again later",
 })

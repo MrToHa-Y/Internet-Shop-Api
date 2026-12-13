@@ -1,124 +1,104 @@
-import { pool } from "../config/db.js"
-import { AppError } from "../errors/AppError.js"
-import { isPossibleId } from "../validators/idValidator.js"
+import { AppError, PRISMA_ERRORS } from "../errors/AppError.js"
+import { escapeLikePattern } from "../utils/likePattern.js"
 
-const CATEGORY_FIELDS = ["name"]
+const CATEGORY_FIELDS = {
+  id: true,
+  name: true,
+  slug: true,
+}
 
-const MAX_NAME_LENGTH = 100
+export function createCategoryService({ db }) {
+  async function getById(id) {
+    const category = await db.category.findUnique({
+      where: { id },
+      select: CATEGORY_FIELDS,
+    })
 
-const PRODUCT_CATEGORY_FOREIGN_KEY = "products_category_id_fkey"
+    if (!category) {
+      throw new AppError("Category not found", 404)
+    }
 
-export function pickCategoryFields(source) {
-  const picked = {}
+    return category
+  }
 
-  for (const field of CATEGORY_FIELDS) {
-    if (Object.hasOwn(source, field)) {
-      picked[field] = source[field]
+  // UNIQUE в таблице различает регистр, поэтому "accessories" проверяем отдельно.
+  async function ensureNameIsFree(name, exceptId) {
+    const sameName = await db.category.findFirst({
+      where: {
+        name: { equals: escapeLikePattern(name), mode: "insensitive" },
+        ...(exceptId ? { NOT: { id: exceptId } } : {}),
+      },
+      select: { id: true },
+    })
+
+    if (sameName) {
+      throw new AppError("Category already exists", 409)
     }
   }
 
-  return picked
-}
-
-export function validateCategory(data, requireAll) {
-  const errors = []
-
-  if (requireAll || Object.hasOwn(data, "name")) {
-    if (typeof data.name !== "string" || data.name.trim() === "") {
-      errors.push("name must be a non-empty string")
-    } else if (data.name.trim().length > MAX_NAME_LENGTH) {
-      errors.push(`name must be at most ${MAX_NAME_LENGTH} characters`)
-    }
-  }
-
-  return errors
-}
-
-export async function getAllCategories() {
-  const result = await pool.query(
-    `SELECT id, name
-     FROM categories
-     ORDER BY id`
-  )
-
-  return result.rows
-}
-
-export async function findCategoryById(id) {
-  if (!isPossibleId(id)) {
-    return undefined
-  }
-
-  const result = await pool.query(
-    `SELECT id, name
-     FROM categories
-     WHERE id = $1`,
-    [id]
-  )
-
-  return result.rows[0]
-}
-
-// UNIQUE в таблице различает регистр, поэтому "accessories" проверяем отдельно.
-export async function isCategoryNameTaken(name, exceptId = null) {
-  const result = await pool.query(
-    `SELECT 1
-     FROM categories
-     WHERE LOWER(name) = LOWER($1)
-       AND id IS DISTINCT FROM $2`,
-    [name.trim(), exceptId]
-  )
-
-  return result.rowCount > 0
-}
-
-export async function addCategory(data) {
-  const result = await pool.query(
-    `INSERT INTO categories (name)
-     VALUES ($1)
-     RETURNING id, name`,
-    [data.name.trim()]
-  )
-
-  return result.rows[0]
-}
-
-export async function updateCategoryById(id, changes) {
-  if (!isPossibleId(id)) {
-    return undefined
-  }
-
-  const result = await pool.query(
-    `UPDATE categories
-     SET name = $1
-     WHERE id = $2
-     RETURNING id, name`,
-    [changes.name.trim(), id]
-  )
-
-  return result.rows[0]
-}
-
-export async function deleteCategoryById(id) {
-  if (!isPossibleId(id)) {
-    return undefined
-  }
-
-  try {
-    const result = await pool.query(
-      `DELETE FROM categories
-       WHERE id = $1
-       RETURNING id, name`,
-      [id]
-    )
-
-    return result.rows[0]
-  } catch (error) {
-    // Внешний ключ не даёт удалить категорию, пока в ней есть товары.
-    if (error.constraint === PRODUCT_CATEGORY_FOREIGN_KEY) {
-      throw new AppError("Category has products", 409)
+  function toCategoryError(error) {
+    if (error.code === PRISMA_ERRORS.UNIQUE) {
+      return new AppError("Category already exists", 409)
     }
 
-    throw error
+    if (error.code === PRISMA_ERRORS.NOT_FOUND) {
+      return new AppError("Category not found", 404)
+    }
+
+    return error
+  }
+
+  return {
+    list() {
+      return db.category.findMany({
+        select: CATEGORY_FIELDS,
+        orderBy: { id: "asc" },
+      })
+    },
+
+    getById,
+
+    async create({ name }) {
+      await ensureNameIsFree(name)
+
+      try {
+        return await db.category.create({
+          data: { name },
+          select: CATEGORY_FIELDS,
+        })
+      } catch (error) {
+        throw toCategoryError(error)
+      }
+    },
+
+    async update(id, { name }) {
+      await getById(id)
+      await ensureNameIsFree(name, id)
+
+      try {
+        return await db.category.update({
+          where: { id },
+          data: { name },
+          select: CATEGORY_FIELDS,
+        })
+      } catch (error) {
+        throw toCategoryError(error)
+      }
+    },
+
+    async remove(id) {
+      try {
+        return await db.category.delete({
+          where: { id },
+          select: CATEGORY_FIELDS,
+        })
+      } catch (error) {
+        if (error.code === PRISMA_ERRORS.FOREIGN_KEY) {
+          throw new AppError("Category has products", 409)
+        }
+
+        throw toCategoryError(error)
+      }
+    },
   }
 }

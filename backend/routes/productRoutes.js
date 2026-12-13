@@ -1,110 +1,56 @@
 import express from "express"
 
-import { requireAuth, requireRole } from "../middleware/authMiddleware.js"
-import { validateRequest, requireAnyField } from "../middleware/validationMiddleware.js"
-import { receiveProductImage } from "../middleware/uploadMiddleware.js"
-import {
-  createProductValidation,
-  updateProductValidation,
-  productIdValidation,
-  PRODUCT_FIELDS,
-} from "../validators/productValidators.js"
 import {
   getProducts,
   getProductById,
   createProduct,
   updateProduct,
   deleteProduct,
-  getProductSettings,
-  demoPutProducts,
-  demoPatchProducts,
-  demoDeleteProducts,
 } from "../controllers/productController.js"
 import {
-  uploadProductImageController,
+  uploadProductImage,
   getProductImage,
-  deleteProductImageController,
+  deleteProductImage,
 } from "../controllers/productImageController.js"
+import { requireAdmin } from "../middleware/authMiddleware.js"
+import { receiveProductImage } from "../middleware/uploadMiddleware.js"
+import { validateRequest, requireAnyField } from "../middleware/validationMiddleware.js"
+import {
+  createProductValidation,
+  updateProductValidation,
+  productIdValidation,
+  productListValidation,
+  PRODUCT_FIELDS,
+} from "../validators/productValidators.js"
 
 const router = express.Router()
 
-router.use((req, res, next) => {
-  console.log("Product Router:", req.method, req.originalUrl)
-  next()
-})
-
-router.get("/", getProducts)
-
-router.get(
-  "/:id",
-  productIdValidation,
-  validateRequest,
-  getProductById
-)
-
-router.post(
-  "/",
-  requireAuth,
-  requireRole("admin"),
-  createProductValidation,
-  validateRequest,
-  createProduct
-)
-
-router.put("/", demoPutProducts)
-router.patch("/", demoPatchProducts)
-router.delete("/", demoDeleteProducts)
+router.get("/", productListValidation, validateRequest, getProducts)
+router.get("/:id", productIdValidation, validateRequest, getProductById)
+router.post("/", requireAdmin, createProductValidation, validateRequest, createProduct)
 
 router.patch(
   "/:id",
-  requireAuth,
-  requireRole("admin"),
+  requireAdmin,
   updateProductValidation,
   validateRequest,
   requireAnyField(PRODUCT_FIELDS),
   updateProduct
 )
 
-router.patch(
-  "/:id/settings",
-  productIdValidation,
-  validateRequest,
-  getProductSettings
-)
+router.delete("/:id", requireAdmin, productIdValidation, validateRequest, deleteProduct)
 
-router.delete(
-  "/:id",
-  requireAuth,
-  requireRole("admin"),
-  productIdValidation,
-  validateRequest,
-  deleteProduct
-)
-
+// Файл принимаем только после проверки прав и id, чтобы не писать на диск лишнего.
 router.post(
   "/:id/image",
-  requireAuth,
-  requireRole("admin"),
+  requireAdmin,
   productIdValidation,
   validateRequest,
   receiveProductImage,
-  uploadProductImageController
+  uploadProductImage
 )
 
-router.get(
-  "/:id/image",
-  productIdValidation,
-  validateRequest,
-  getProductImage
-)
-
-router.delete(
-  "/:id/image",
-  requireAuth,
-  requireRole("admin"),
-  productIdValidation,
-  validateRequest,
-  deleteProductImageController
-)
+router.get("/:id/image", productIdValidation, validateRequest, getProductImage)
+router.delete("/:id/image", requireAdmin, productIdValidation, validateRequest, deleteProductImage)
 
 export default router

@@ -1,38 +1,16 @@
 import express from "express"
 
+import { getVersion } from "../controllers/healthController.js"
+
 const router = express.Router()
 
-const shop = {
-  name: "Tech Store",
-  description: "Учебный интернет-магазин компьютерной техники",
-  currency: "KZT",
-}
-
 router.get("/", (req, res) => {
-  res.send("Internet Shop API")
-})
-
-router.get("/about", (req, res) => {
-  res.send("Учебный REST API интернет-магазина компьютерной техники.")
-})
-
-router.get("/api", (req, res) => {
   res.json({
     name: "Internet Shop API",
-    version: "1.0",
-    resources: ["/api/products", "/api/categories", "/api/orders", "/api/auth"],
+    resources: ["/api/products", "/api/categories", "/api/orders", "/api/auth", "/api/health"],
   })
 })
 
-router.get("/api/status", (req, res) => {
-  res.json({
-    status: "ok",
-    requestTime: req.requestTime,
-  })
-})
-
-router.get("/api/shop", (req, res) => {
-  res.json(shop)
-})
+router.get("/version", getVersion)
 
 export default router

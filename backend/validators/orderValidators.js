@@ -1,4 +1,4 @@
-import { body } from "express-validator"
+import { body, query } from "express-validator"
 
 import { asInteger, onlyKnownFields } from "./commonValidators.js"
 
@@ -39,4 +39,8 @@ export const createOrderValidation = [
   asInteger(body("items.*.productId"), { min: 1 }, "productId must be positive integer"),
   asInteger(body("items.*.quantity"), { min: 1, max: 100 }, "quantity must be 1..100"),
   onlyKnownFields(),
+]
+
+export const orderListValidation = [
+  asInteger(query("productId").optional(), { min: 1 }, "productId must be positive integer"),
 ]

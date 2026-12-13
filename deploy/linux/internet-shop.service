@@ -1,0 +1,29 @@
+# /etc/systemd/system/internet-shop.service
+[Unit]
+Description=Internet Shop REST API
+Documentation=https://github.com/USER/internet-shop-api
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=shop
+Group=shop
+WorkingDirectory=/var/www/internet-shop
+EnvironmentFile=/etc/internet-shop.env
+ExecStart=/usr/bin/node /var/www/internet-shop/backend/server.js
+Restart=on-failure
+RestartSec=5
+# Приложение само завершает запросы по SIGTERM за 10 с; systemd ждёт дольше.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Ограничения процесса: без root, без записи вне каталога загрузок.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/internet-shop/storage
+
+[Install]
+WantedBy=multi-user.target

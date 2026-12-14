@@ -44,7 +44,7 @@ prisma/             schema.prisma, миграции, seed.js
 tests/unit/         Jest: сервисы с mock-зависимостями, без базы
 tests/integration/  Supertest: HTTP-маршруты на отдельной тестовой базе
 scripts/            smoke-test.js — проверка после развёртывания
-deploy/linux/       systemd unit, конфиг Nginx, скрипты обновления и отката
+deploy/linux/       systemd unit, конфиг Nginx, скрипты обновления, отката и ежедневного backup
 docs/               схема БД, развёртывание, коллекция запросов, отчёт
 .github/workflows/  CI: тесты при каждом push
 render.yaml         Render Blueprint (Web Service + Postgres)

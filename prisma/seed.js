@@ -26,7 +26,8 @@ const PRODUCTS = [
 
 function seedAccount(role, defaults) {
   const prefix = `SEED_${role.toUpperCase()}`
-  const email = process.env[`${prefix}_EMAIL`] ?? defaults.email
+  // Как при входе (authService.normalizeEmail): без пробелов и в нижнем регистре.
+  const email = (process.env[`${prefix}_EMAIL`] ?? defaults.email).trim().toLowerCase()
   const password = process.env[`${prefix}_PASSWORD`]
 
   // В production учебный пароль по умолчанию недопустим.

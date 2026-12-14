@@ -3,11 +3,11 @@
 REST API интернет-магазина компьютерной техники с клиентским приложением.
 Учебная практика ПМ4 «Разработка браузерных приложений», ТОО «Колледж Хекслет».
 
-![CI](https://github.com/USER/internet-shop-api/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/MrToHa-Y/internet-shop-api/actions/workflows/ci.yml/badge.svg)
 
 | | Адрес |
 |---|---|
-| Приложение на Render | `https://internet-shop-api.onrender.com` *(подставить после публикации)* |
+| Приложение на Render | `https://internet-shop-api-kcfq.onrender.com/` *(подставить после публикации)* |
 | API на Linux-сервере (Ubuntu, systemd, Nginx) | `http://SERVER_IP` *(подставить после развёртывания)* |
 
 ## Возможности

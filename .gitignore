@@ -10,3 +10,6 @@ coverage/
 
 /storage/product-images/*
 !/storage/product-images/.gitkeep
+
+# временные файлы Word/Excel, пока документ открыт
+~$*

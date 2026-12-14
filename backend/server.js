@@ -15,7 +15,11 @@ logger.info({
 }, "Application starting")
 
 const server = app.listen(env.port, env.host, () => {
-  logger.info({ host: env.host, port: env.port }, "HTTP server started")
+  // 0.0.0.0 — "все сетевые интерфейсы"; в браузере открывается через localhost.
+  const browserHost = ["0.0.0.0", "::"].includes(env.host) ? "localhost" : env.host
+  const url = `http://${browserHost}:${env.port}`
+
+  logger.info({ host: env.host, port: env.port, url }, `HTTP server started: ${url}`)
 })
 
 server.on("error", (error) => {

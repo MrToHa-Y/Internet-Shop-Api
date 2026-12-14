@@ -175,4 +175,5 @@ npm run test:integration         # только Supertest
 
 ## Отчёт по практике
 
-[`docs/REPORT.md`](docs/REPORT.md)
+- Оформленный по МР-1 отчёт: [Word](<docs/Отчет по учебной практике ПМ4.docx>), [PDF](<docs/Отчет по учебной практике ПМ4.pdf>).
+- Краткая версия в Markdown: [`docs/REPORT.md`](docs/REPORT.md).

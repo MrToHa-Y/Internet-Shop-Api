@@ -291,7 +291,7 @@ Seed: 3 categories, 7 products checked
 Адрес сервиса указан вверху страницы сервиса, например `https://internet-shop-api.onrender.com`.
 Дальше он обозначен `$URL`.
 
-### 6.1. Через curl (Git Bash, PowerShell 7 или Linux)
+### 6.1. Через curl (Git Bash или Linux)
 
 ```bash
 URL=https://internet-shop-api.onrender.com
@@ -302,6 +302,19 @@ curl $URL/version               # release = первые 7 символов comm
 curl "$URL/api/products?inStock=true"
 curl -i $URL/api/orders         # HTTP/2 401 — без токена доступ закрыт
 curl -I $URL/                   # заголовки Helmet: content-security-policy, x-content-type-options...
+```
+
+В Windows PowerShell 5.1 (стандартный терминал Windows и VS Code) `curl` — это псевдоним командлета
+`Invoke-WebRequest`, а не настоящий curl: ключ `-i` он понимает по-своему и затем спрашивает `Uri`.
+Если такое случилось, нажать `Ctrl+C` и писать `curl.exe` (настоящий curl входит в Windows 10/11);
+переменная задаётся как `$URL="..."`:
+
+```powershell
+$URL="https://internet-shop-api.onrender.com"
+
+curl.exe $URL/api/health
+curl.exe -i $URL/api/orders     # HTTP/1.1 401 Unauthorized
+curl.exe -I $URL/
 ```
 
 Если первый запрос «висит» 30–60 секунд — сервис просыпался (см. ограничения бесплатного плана).

@@ -7,8 +7,8 @@ REST API интернет-магазина компьютерной техник
 
 | | Адрес |
 |---|---|
-| Приложение на Render | `https://internet-shop-api-kcfq.onrender.com/` *(подставить после публикации)* |
-| API на Linux-сервере (Ubuntu, systemd, Nginx) | `http://SERVER_IP` *(подставить после развёртывания)* |
+| Приложение на Render | <https://internet-shop-api-kcfq.onrender.com> |
+| API на Linux-сервере (Oracle Cloud, Ubuntu 24.04, systemd, Nginx) | <http://92.6.20.197> |
 
 ## Возможности
 
@@ -170,7 +170,7 @@ npm run test:integration         # только Supertest
 ## Развёртывание
 
 - Render (PaaS): [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md), Blueprint [`render.yaml`](render.yaml).
-- Ubuntu Server (systemd + Nginx), схема и контрольный список обновления: [`docs/DEPLOY_LINUX.md`](docs/DEPLOY_LINUX.md).
+- Ubuntu Server на бесплатной VM Oracle Cloud (systemd + Nginx), схема и контрольный список обновления: [`docs/DEPLOY_LINUX.md`](docs/DEPLOY_LINUX.md).
 - Проверка после любого развёртывания: `npm run smoke -- <адрес>`.
 
 ## Отчёт по практике

@@ -1,9 +1,9 @@
-# Развёртывание на Ubuntu Server (VPS) — самый простой бесплатный способ
+# Развёртывание на Ubuntu Server (VPS) — бесплатно в Oracle Cloud
 
-Приложение разворачивается на бесплатной виртуальной машине **Google Cloud Compute Engine
-(e2-micro, Ubuntu 24.04 LTS)**. Node.js-процессом управляет **systemd**, снаружи запросы
-принимает **Nginx** (reverse proxy), данные хранятся в локальной **PostgreSQL** — как требует ТЗ.
-Готовые файлы конфигурации лежат в [`deploy/linux`](../deploy/linux):
+Приложение работает на бесплатной виртуальной машине **Oracle Cloud Infrastructure
+(Always Free, VM.Standard.E2.1.Micro, Ubuntu 24.04 LTS)**. Node.js-процессом управляет **systemd**,
+снаружи запросы принимает **Nginx** (reverse proxy), данные хранятся в локальной **PostgreSQL** —
+как требует ТЗ. Готовые файлы конфигурации лежат в [`deploy/linux`](../deploy/linux):
 
 | Файл | Куда копируется на сервере |
 |---|---|
@@ -12,58 +12,54 @@
 | `internet-shop.env.example` | `/etc/internet-shop.env` (заполняется секретами) |
 | `update.sh`, `rollback.sh` | запускаются из каталога проекта |
 
-Время: 40–60 минут. Все команды на сервере вставляются в окно SSH в браузере (шаг 3) —
-ничего, кроме браузера, ставить на свой компьютер не нужно.
+Время: около часа. Вся инструкция выполнена 14.12.2026 на реальном сервере в регионе
+Germany Central (Frankfurt): Ubuntu 24.04.5, Node.js 22.24, PostgreSQL 16.16, Nginx 1.24.
+Названия кнопок в консоли Oracle могут со временем немного меняться.
 
-Команды шагов 4–11, `update.sh` и `rollback.sh` проверены на Ubuntu 24.04 LTS (Node.js 22,
-PostgreSQL 16, Nginx 1.24, systemd) в контейнере. Шаги 1–3 выполняются в веб-консоли Google Cloud;
-названия кнопок в ней могут немного отличаться от приведённых.
-
-Обозначения: `SERVER_IP` — внешний IP-адрес виртуальной машины (шаг 2); строки, начинающиеся
-с `#`, — комментарии, вводить их не нужно.
+Обозначения: `SERVER_IP` — публичный IP-адрес машины (шаг 4); строки, начинающиеся с `#`, —
+комментарии, вводить их не нужно.
 
 ---
 
 ## Содержание
 
-1. [Почему Google Cloud](#почему-google-cloud)
+1. [Почему Oracle Cloud](#почему-oracle-cloud)
 2. [Схема развёртывания](#схема-развёртывания)
-3. [Шаг 1. Аккаунт Google Cloud](#шаг-1-аккаунт-google-cloud)
-4. [Шаг 2. Виртуальная машина](#шаг-2-виртуальная-машина)
-5. [Шаг 3. Подключение по SSH из браузера](#шаг-3-подключение-по-ssh-из-браузера)
-6. [Шаг 4. Обновление системы и swap](#шаг-4-обновление-системы-и-swap)
-7. [Шаг 5. Node.js 22 LTS](#шаг-5-nodejs-22-lts)
-8. [Шаг 6. PostgreSQL](#шаг-6-postgresql)
-9. [Шаг 7. Пользователь приложения и код](#шаг-7-пользователь-приложения-и-код)
-10. [Шаг 8. Переменные окружения](#шаг-8-переменные-окружения)
-11. [Шаг 9. Зависимости, миграции, seed](#шаг-9-зависимости-миграции-seed)
-12. [Шаг 10. Служба systemd](#шаг-10-служба-systemd)
-13. [Шаг 11. Nginx](#шаг-11-nginx)
-14. [Шаг 12. Проверка и smoke-тесты](#шаг-12-проверка-и-smoke-тесты)
-15. [Обновление приложения и контрольный список](#обновление-приложения-и-контрольный-список)
-16. [Откат](#откат)
-17. [Диагностика](#диагностика)
-18. [Итоговый контрольный список](#итоговый-контрольный-список)
-19. [Если нет банковской карты: Azure for Students](#если-нет-банковской-карты-azure-for-students)
+3. [Шаг 1. Аккаунт Oracle Cloud](#шаг-1-аккаунт-oracle-cloud)
+4. [Шаг 2. SSH-ключ](#шаг-2-ssh-ключ)
+5. [Шаг 3. Виртуальная машина](#шаг-3-виртуальная-машина)
+6. [Шаг 4. Публичный IP и порт 80](#шаг-4-публичный-ip-и-порт-80)
+7. [Шаг 5. Подключение, swap, firewall сервера](#шаг-5-подключение-swap-firewall-сервера)
+8. [Шаг 6. Node.js 22 LTS, PostgreSQL, Nginx](#шаг-6-nodejs-22-lts-postgresql-nginx)
+9. [Шаг 7. База данных](#шаг-7-база-данных)
+10. [Шаг 8. Пользователь приложения и код](#шаг-8-пользователь-приложения-и-код)
+11. [Шаг 9. Переменные окружения](#шаг-9-переменные-окружения)
+12. [Шаг 10. Зависимости, миграции, seed](#шаг-10-зависимости-миграции-seed)
+13. [Шаг 11. Служба systemd](#шаг-11-служба-systemd)
+14. [Шаг 12. Nginx](#шаг-12-nginx)
+15. [Шаг 13. Проверка и smoke-тесты](#шаг-13-проверка-и-smoke-тесты)
+16. [Обновление приложения и контрольный список](#обновление-приложения-и-контрольный-список)
+17. [Откат](#откат)
+18. [Диагностика](#диагностика)
+19. [Итоговый контрольный список](#итоговый-контрольный-список)
+20. [Если нет банковской карты: Azure for Students](#если-нет-банковской-карты-azure-for-students)
 
 ---
 
-## Почему Google Cloud
+## Почему Oracle Cloud
 
 Сравнивались три бесплатных варианта:
 
-| | Google Cloud e2-micro | Oracle Cloud Always Free | Azure for Students |
+| | Oracle Cloud Always Free | Google Cloud e2-micro | Azure for Students |
 |---|---|---|---|
-| Срок | бессрочно (Free Tier) + пробные $300 на 90 дней | бессрочно | $100 на 12 месяцев, продлевается, пока вы студент |
-| Карта | нужна (только для проверки) | нужна | **не нужна**, нужна учебная почта |
-| Ресурсы | 2 vCPU (доли), 1 GB RAM, 30 GB диск | ARM, до 2 OCPU / 12 GB RAM | B1s: 1 vCPU, 1 GB RAM |
-| SSH | **кнопка в браузере**, ключи не нужны | только по ключу | только по ключу (.pem) |
-| Firewall | галочка «Allow HTTP» при создании | Security List + iptables в образе | галочка порта 80 при создании |
-| Подводные камни | выбрать правильный тип диска (шаг 2) | частая ошибка «Out of capacity», процессор ARM | принимают не каждую учебную почту |
+| Срок | **бессрочно** (+ пробные $300 на 30 дней) | бессрочно после 90-дневного пробного периода | $100 на 12 месяцев, продлевается, пока вы студент |
+| Карта | нужна при регистрации, но к аккаунту Free Tier **не привязывается** | нужна, аккаунт становится платным | **не нужна**, нужна учебная почта |
+| Может ли прийти счёт | **нет**, пока аккаунт не переведён в Pay As You Go | да, если выйти за бесплатный лимит | нет, кредит просто закончится |
+| Ресурсы | x86: 1 OCPU, 1 GB RAM, диск до 200 GB | 2 vCPU (доли), 1 GB RAM, 30 GB | 1 vCPU, 1 GB RAM |
+| Подводные камни | порт 80 открывается в двух местах (шаги 4–5); простаивающие машины Oracle может останавливать | платный тип диска по умолчанию | принимают не каждую учебную почту |
 
-Google Cloud выбран как самый быстрый: меньше всего ручной настройки, обычный процессор x86
-(как в CI и на Render), SSH прямо из браузера. Без карты — раздел
-[Azure for Students](#если-нет-банковской-карты-azure-for-students): отличаются только шаги 1–3.
+Oracle выбран, потому что бесплатен бессрочно и счёт выставить не может: в аккаунте
+Free Tier создаются только ресурсы с пометкой **Always Free-eligible**.
 
 ---
 
@@ -71,8 +67,9 @@ Google Cloud выбран как самый быстрый: меньше все�
 
 ```mermaid
 flowchart LR
-    client[Браузер / curl] -- ":80" --> fw[Firewall Google Cloud<br/>открыты 22 и 80]
-    fw --> nginx[Nginx<br/>reverse proxy<br/>лимит тела 6 MB]
+    client[Браузер / curl] -- ":80" --> sl[Security List Oracle<br/>открыты 22 и 80]
+    sl --> ipt[iptables сервера<br/>открыты 22 и 80]
+    ipt --> nginx[Nginx<br/>reverse proxy<br/>лимит тела 6 MB]
     nginx -- "http://127.0.0.1:3000<br/>X-Forwarded-For, X-Request-Id" --> node[systemd: internet-shop.service<br/>User=shop, Node.js 22<br/>backend/server.js]
     node -- "127.0.0.1:5432" --> pg[(PostgreSQL<br/>shop_db, роль shop_user)]
     node --> files[/var/www/internet-shop/storage<br/>изображения товаров/]
@@ -96,124 +93,114 @@ PostgreSQL — `127.0.0.1:5432`: обойти прокси или подключ
 
 | Пользователь | Назначение |
 |---|---|
-| ваш логин Google (создаётся автоматически) | администратор: входит по SSH из браузера, выполняет `sudo` без пароля |
+| `ubuntu` | администратор: входит по SSH-ключу, выполняет `sudo` без пароля |
 | `shop` | системный, без пароля и входа; от него работает приложение |
 | `postgres` | суперпользователь PostgreSQL, только для администрирования |
 | `shop_user` | роль PostgreSQL приложения, владелец базы `shop_db` |
 
 ---
 
-## Шаг 1. Аккаунт Google Cloud
+## Шаг 1. Аккаунт Oracle Cloud
 
-1. Открыть <https://cloud.google.com/free> → **Get started for free** (войти Google-аккаунтом).
-2. Страна, согласие с условиями, банковская карта. Карта нужна для проверки личности:
-   в пробный период деньги **не списываются**, даже если пробный кредит закончится, —
-   для платного режима аккаунт нужно отдельно перевести кнопкой **Activate full account**.
-3. После регистрации откроется консоль <https://console.cloud.google.com> с проектом
-   `My First Project` — его и использовать.
+1. <https://signup.cloud.oracle.com> → страна, имя, e-mail, подтверждение почты.
+2. **Cloud Account Name** (имя tenancy) — латиница и цифры; его спрашивают при каждом входе,
+   сменить нельзя.
+3. **Home Region** — выбирается один раз навсегда. Казахстана в списке нет; ближайший крупный —
+   **Germany Central (Frankfurt)**.
+4. Телефон и банковская карта — только для проверки личности (временная блокировка около $1,
+   затем возврат). Предоплаченные и виртуальные карты обычно не принимают.
+5. Создание аккаунта занимает 5–15 минут; страницу в это время не обновлять, форму повторно
+   не отправлять. Затем вход на <https://cloud.oracle.com>.
 
-### 1.1. Оповещение о расходах (рекомендуется)
-
-**Billing → Budgets & alerts → Create budget**: имя `internet-shop`, сумма `1` USD, оповещения
-на 50 %, 90 % и 100 % → **Finish**. Если из-за ошибки в настройках что-то начнёт стоить денег,
-придёт письмо. Бюджет ничего не блокирует — только предупреждает.
-
-### 1.2. Что будет через 90 дней
-
-Пробный период длится 90 дней. Чтобы сервер работал дольше, нужно нажать
-**Activate full account**: e2-micro из шага 2 остаётся бесплатной и после этого (Free Tier),
-если не создавать других ресурсов. Если не активировать — машина остановится, денег не спишут.
-Для сдачи практики 90 дней обычно достаточно.
+Проверка, что деньги списаться не могут: меню ☰ → **Billing & Cost Management → Upgrade and
+Manage Payment**. Должно быть **Plan type: Free Tier** и сообщение «Add a payment method to
+upgrade a subscription plan». Кнопку **Upgrade** не нажимать.
 
 ---
 
-## Шаг 2. Виртуальная машина
+## Шаг 2. SSH-ключ
 
-Бесплатно (Free Tier) только такая конфигурация — каждое поле важно:
+На своём компьютере (PowerShell или Git Bash) создать отдельный ключ для сервера:
 
-| Параметр | Значение | Почему |
-|---|---|---|
-| Регион | `us-central1` (Iowa), `us-west1` (Oregon) или `us-east1` (South Carolina) | Free Tier только в этих трёх |
-| Тип машины | **e2-micro** | единственный бесплатный тип |
-| ОС | **Ubuntu 24.04 LTS** (x86/64), не «Minimal» и не «Ubuntu Pro» | Pro — платный образ |
-| Тип диска | **Standard persistent disk** | по умолчанию стоит Balanced — он **платный** |
-| Размер диска | 30 GB | бесплатный лимит — 30 GB |
-| Firewall | Allow HTTP traffic | открывает порт 80 |
+```bash
+ssh-keygen -t ed25519 -C "internet-shop-oracle" -f ~/.ssh/internet_shop_oracle
+# Passphrase: можно оставить пустой (Enter, Enter)
+cat ~/.ssh/internet_shop_oracle.pub      # публичный ключ — понадобится на шаге 3
+```
 
-### 2.1. Включить Compute Engine
+Файл `internet_shop_oracle` без `.pub` — **закрытый ключ**: никому не передавать и не коммитить.
 
-Меню ☰ → **Compute Engine → VM instances**. При первом открытии нажать **Enable** у
-Compute Engine API и подождать 1–2 минуты.
+---
 
-### 2.2. Создание
+## Шаг 3. Виртуальная машина
 
-**Create instance**, затем по разделам слева:
+Меню ☰ → **Compute → Instances → Create instance**. Мастер из четырёх шагов:
 
-1. **Machine configuration**
+1. **Basic information**
    - **Name**: `internet-shop`
-   - **Region**: `us-central1 (Iowa)`, **Zone**: любая
-   - **General purpose → E2**, **Machine type**: `e2-micro (2 vCPU, 1 core, 1 GB memory)`
-2. **OS and storage** → **Change**
-   - **Operating system**: `Ubuntu`
-   - **Version**: `Ubuntu 24.04 LTS` (архитектура x86/64)
-   - **Boot disk type**: `Standard persistent disk`
-   - **Size (GB)**: `30`
-   - **Select**
-3. **Data protection**: **No backups** (снимки дисков платные).
-4. **Networking** → **Firewall**: отметить **Allow HTTP traffic** (и **Allow HTTPS traffic**,
-   если позже будет домен).
-5. **Observability**: снять галочку установки **Ops Agent**, если она стоит (агент занимает
-   память, которой на e2-micro и так 1 GB).
-6. **Create**.
+   - **Placement**: availability domain, в котором доступна форма `VM.Standard.E2.1.Micro`
+     (консоль пишет это в жёлтом предупреждении; во Франкфурте — AD-1);
+   - **Image** → **Change image** → **Ubuntu** → `Canonical Ubuntu 24.04` (не Minimal) → **Select image**;
+   - **Shape**: `VM.Standard.E2.1.Micro` с пометкой **Always Free-eligible** (1 OCPU, 1 GB) —
+     если стоит другая, **Change shape → Specialty and previous generation → VM.Standard.E2.1.Micro**.
+     ARM-форму `VM.Standard.A1.Flex` не выбирать: часто ошибка «Out of capacity».
+2. **Security** — без изменений.
+3. **Networking**
+   - **Create new virtual cloud network**, **Create new public subnet** (имена по умолчанию);
+   - переключатель **Automatically assign public IPv4 address** при создании новой сети может
+     быть недоступен — IP назначается на шаге 4;
+   - **Add SSH keys → Paste public key** → вставить строку из `internet_shop_oracle.pub`.
+4. **Storage** — без изменений (загрузочный диск ~47 GB входит в бесплатные 200 GB).
 
-Справа консоль показывает оценку стоимости (несколько долларов в месяц) — скидка Free Tier в этой оценке
-не учитывается, это нормально.
-
-### 2.3. Внешний IP-адрес
-
-Через минуту в списке **VM instances** у машины появится зелёная галочка и **External IP**,
-например `34.122.10.20` — это и есть `SERVER_IP`.
-
-Внешний адрес временный (ephemeral): он сохраняется при перезагрузке (`sudo reboot`), но может
-смениться, если машину **остановить** кнопкой Stop в консоли. Поэтому машину не останавливать;
-если адрес всё же сменился — записать новый в README и отчёт.
+**Create**. Через 1–2 минуты статус меняется с **Provisioning** на **Running**.
 
 ---
 
-## Шаг 3. Подключение по SSH из браузера
+## Шаг 4. Публичный IP и порт 80
 
-В списке **VM instances** в строке `internet-shop` нажать **SSH**. Откроется окно с терминалом
-(при первом входе — **Authorize**). Google сам создаёт пользователя с вашим логином и SSH-ключ.
+### 4.1. Публичный IP
 
-Проверка:
+Страница машины → вкладка **Networking** → в таблице VNIC щёлкнуть `internet-shop` (Primary VNIC) →
+вкладка **IP administration** → у строки `10.0.0.x (Primary IP)` меню **⋯ → Edit** →
+**Public IP type: Ephemeral public IP** → **Update**.
 
-```bash
-whoami          # ваш логин Google, например ivan_petrov
-sudo whoami     # root — sudo работает без пароля
-lsb_release -d  # Ubuntu 24.04.x LTS
-```
+В колонке **Public IP address** появится адрес, например `92.6.20.197` — это `SERVER_IP`.
+Адрес сохраняется при перезагрузке и остановке машины; меняется только при её удалении.
 
-Вставка команд в окно: `Ctrl+V` (или правая кнопка мыши). Длинные блоки можно вставлять
-целиком — команды выполнятся по очереди.
+### 4.2. Порт 80 в Security List
 
-Безопасность SSH уже настроена Google: вход только по ключу, вход под `root` и по паролю
-запрещён. Firewall на уровне Google Cloud пропускает только порты 22 и 80 (443 — если отмечен),
-поэтому включать UFW на самой машине не нужно.
+Страница машины → **Networking** → ссылка на подсеть `subnet-...` → вкладка **Security** →
+`Default Security List for vcn-...` → вкладка **Security rules** → **Add Ingress Rules**:
+
+| Поле | Значение |
+|---|---|
+| Source Type | CIDR |
+| Source CIDR | `0.0.0.0/0` |
+| IP Protocol | TCP |
+| Destination Port Range | `80` |
+| Description | `HTTP for Nginx` |
+
+**Add Ingress Rules**. Правило для порта 22 (SSH) Oracle создаёт сам.
 
 ---
 
-## Шаг 4. Обновление системы и swap
+## Шаг 5. Подключение, swap, firewall сервера
+
+### 5.1. Подключение
+
+С своего компьютера (пользователь в образе Ubuntu от Oracle — `ubuntu`):
 
 ```bash
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y curl git ca-certificates
-sudo timedatectl set-timezone Asia/Almaty
+ssh -i ~/.ssh/internet_shop_oracle ubuntu@SERVER_IP
+# Are you sure you want to continue connecting (yes/no)? yes
 ```
 
-Если появилось окно «Which services should be restarted?» — нажать `Enter`.
+Дальше все команды выполняются на сервере. `sudo` работает без пароля; вход по паролю и под
+`root` в образе Oracle уже запрещён.
 
-Swap обязателен: на 1 GB памяти `npm ci` и `prisma generate` завершаются ошибкой `Killed`.
-Файл подкачки на 2 GB:
+### 5.2. Swap и часовой пояс
+
+Swap обязателен: на 1 GB памяти `npm ci` и `prisma generate` могут завершиться ошибкой `Killed`.
 
 ```bash
 sudo fallocate -l 2G /swapfile
@@ -221,41 +208,57 @@ sudo chmod 600 /swapfile
 sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 free -h                           # строка Swap: 2.0Gi
+sudo timedatectl set-timezone Asia/Almaty
 ```
+
+### 5.3. Порт 80 в iptables сервера
+
+В образах Ubuntu от Oracle включён собственный firewall на iptables: разрешён только SSH, всё
+остальное отклоняется правилом `REJECT`. Правило для порта 80 вставляется **перед** ним:
+
+```bash
+sudo iptables -L INPUT -n --line-numbers     # найти номер строки с REJECT (обычно 5)
+sudo iptables -I INPUT 5 -p tcp -m state --state NEW --dport 80 -j ACCEPT
+sudo netfilter-persistent save               # сохранить, чтобы правило пережило перезагрузку
+sudo iptables -L INPUT -n --line-numbers     # 5: tcp dpt:80 ACCEPT, 6: REJECT
+```
+
+UFW не включать: он конфликтует с правилами Oracle.
 
 ---
 
-## Шаг 5. Node.js 22 LTS
-
-В стандартных репозиториях Ubuntu Node.js устаревший, поэтому используется репозиторий NodeSource:
+## Шаг 6. Node.js 22 LTS, PostgreSQL, Nginx
 
 ```bash
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+sudo -E apt-get update
+sudo -E apt-get -y upgrade
+sudo -E apt-get install -y curl git ca-certificates
+
+# Node.js 22 из репозитория NodeSource (в Ubuntu версия устаревшая)
 curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh
-sudo bash /tmp/nodesource_setup.sh
-sudo apt install -y nodejs
+sudo -E bash /tmp/nodesource_setup.sh
+sudo -E apt-get install -y nodejs postgresql nginx
+
 node --version                    # v22.18.0 или новее — обязательно ≥ 22.18
 which node                        # /usr/bin/node — этот путь указан в ExecStart службы
+psql --version                    # 16.x
+sudo ss -tlnp | grep 5432         # 127.0.0.1:5432 — PostgreSQL слушает только локально
 ```
 
-Версия ≥ 22.18 нужна потому, что сгенерированный Prisma Client написан на TypeScript, и Node.js
-запускает его сам (type stripping).
+`NEEDRESTART_MODE=a` убирает интерактивное окно «Which services should be restarted?».
+Версия Node.js ≥ 22.18 нужна потому, что сгенерированный Prisma Client написан на TypeScript,
+и Node.js запускает его сам (type stripping).
 
----
+Проверка с своего компьютера: `curl.exe -I http://SERVER_IP` → `200 OK` и `Server: nginx`.
+Если timeout — не выполнен шаг 4.2 или 5.3.
 
-## Шаг 6. PostgreSQL
+## Шаг 7. База данных
 
-### 6.1. Установка
-
-```bash
-sudo apt install -y postgresql
-psql --version                    # 16.x в Ubuntu 24.04 — подходит
-sudo ss -tlnp | grep 5432         # 127.0.0.1:5432 — слушает только локально
-```
-
-### 6.2. Роль и база приложения
+### 7.1. Роль и база приложения
 
 Сгенерировать пароль (без спецсимволов — его не придётся экранировать в `DATABASE_URL`)
-и сохранить, например, в блокноте на своём компьютере — он понадобится на шаге 8:
+и сохранить, например, в блокноте на своём компьютере — он понадобится на шаге 9:
 
 ```bash
 openssl rand -hex 16
@@ -271,7 +274,7 @@ sudo -u postgres psql -c "CREATE DATABASE shop_db OWNER shop_user ENCODING 'UTF8
 `shop_user` — владелец базы: может создавать таблицы при миграциях, но не является
 суперпользователем и не имеет доступа к другим базам.
 
-### 6.3. Проверить подключение
+### 7.2. Проверить подключение
 
 ```bash
 psql "postgresql://shop_user:ВСТАВИТЬ_ПАРОЛЬ@127.0.0.1:5432/shop_db" -c "SELECT current_user;"
@@ -281,7 +284,7 @@ psql "postgresql://shop_user:ВСТАВИТЬ_ПАРОЛЬ@127.0.0.1:5432/shop_d
 
 ---
 
-## Шаг 7. Пользователь приложения и код
+## Шаг 8. Пользователь приложения и код
 
 ```bash
 sudo adduser --system --group --home /home/shop --shell /usr/sbin/nologin shop
@@ -299,7 +302,7 @@ Danger Zone → Change visibility → Public** (секретов в репози
 
 ---
 
-## Шаг 8. Переменные окружения
+## Шаг 9. Переменные окружения
 
 Секреты хранятся вне каталога с кодом — в `/etc/internet-shop.env`.
 
@@ -314,10 +317,10 @@ sudo nano /etc/internet-shop.env
 
 | Переменная | Значение | Комментарий |
 |---|---|---|
-| `DATABASE_URL` | `postgresql://shop_user:ПАРОЛЬ@127.0.0.1:5432/shop_db?schema=public` | пароль из шага 6.2 |
+| `DATABASE_URL` | `postgresql://shop_user:ПАРОЛЬ@127.0.0.1:5432/shop_db?schema=public` | пароль из шага 7.1 |
 | `JWT_SECRET` | результат `openssl rand -hex 32` | не короче 32 символов |
 | `SEED_ADMIN_EMAIL` | e-mail администратора | логин для админ-панели |
-| `SEED_ADMIN_PASSWORD` | надёжный пароль администратора | после шага 9 строку можно удалить |
+| `SEED_ADMIN_PASSWORD` | надёжный пароль администратора | после шага 10 строку можно удалить |
 
 Остальное уже заполнено правильно: `NODE_ENV=production`, `HOST=127.0.0.1` (приложение доступно
 только через Nginx), `PORT=3000`, `TRUST_PROXY=loopback` (доверять `X-Forwarded-For` только
@@ -333,7 +336,7 @@ ls -l /etc/internet-shop.env      # -rw-r----- 1 root shop ...
 
 ---
 
-## Шаг 9. Зависимости, миграции, seed
+## Шаг 10. Зависимости, миграции, seed
 
 Вспомогательная функция: выполнить команду от `shop` в каталоге проекта с переменными из
 env-файла (действует до закрытия окна SSH; после переподключения ввести заново).
@@ -343,17 +346,17 @@ run_as_shop() { sudo -u shop -H bash -c "cd /var/www/internet-shop && set -a && 
 ```
 
 ```bash
-run_as_shop "npm ci --omit=dev"          # 2–4 минуты на e2-micro
+run_as_shop "npm ci --omit=dev"          # 2–4 минуты на E2.1.Micro
 run_as_shop "npx prisma generate"        # ✔ Generated Prisma Client
 run_as_shop "npx prisma migrate deploy"  # All migrations have been successfully applied.
 run_as_shop "npm run db:seed"            # Seed admin ...: created; Seed: 3 categories, 7 products checked
 ```
 
-`npm ci` завершился словом `Killed` — не включён swap (шаг 4).
+`npm ci` завершился словом `Killed` — не включён swap (шаг 5.2).
 
 ---
 
-## Шаг 10. Служба systemd
+## Шаг 11. Служба systemd
 
 systemd запускает приложение при загрузке сервера, перезапускает при падении и собирает логи.
 
@@ -394,15 +397,15 @@ sleep 6 && systemctl status internet-shop --no-pager   # снова active (runn
 
 ---
 
-## Шаг 11. Nginx
+## Шаг 12. Nginx
 
 ```bash
-sudo apt install -y nginx
 sudo cp /var/www/internet-shop/deploy/linux/nginx-internet-shop.conf /etc/nginx/sites-available/internet-shop
-sudo ln -s /etc/nginx/sites-available/internet-shop /etc/nginx/sites-enabled/
+sudo ln -sf /etc/nginx/sites-available/internet-shop /etc/nginx/sites-enabled/internet-shop
 sudo rm -f /etc/nginx/sites-enabled/default   # убрать страницу «Welcome to nginx»
 sudo nginx -t                                  # syntax is ok / test is successful
 sudo systemctl reload nginx
+sleep 2                                        # старые процессы Nginx завершаются не мгновенно
 curl http://127.0.0.1/api/health               # {"status":"ok",...} — уже через Nginx
 ```
 
@@ -416,26 +419,26 @@ curl http://127.0.0.1/api/health               # {"status":"ok",...} — уже 
 
 HTTPS для сдачи не обязателен: сайт работает по `http://SERVER_IP`. Если появится домен —
 A-запись на `SERVER_IP`, затем `sudo apt install -y certbot python3-certbot-nginx` и
-`sudo certbot --nginx -d ваш.домен` (и галочка Allow HTTPS traffic у машины).
+`sudo certbot --nginx -d ваш.домен`; порт 443 открыть так же, как 80 (шаги 4.2 и 5.3).
 
 ---
 
-## Шаг 12. Проверка и smoke-тесты
+## Шаг 13. Проверка и smoke-тесты
 
-### 12.1. В браузере
+### 13.1. В браузере
 
 Открыть `http://SERVER_IP` (именно `http://`) — каталог магазина. Проверить: регистрацию,
-корзину и заказ, вход администратором из шага 8, добавление товара с изображением.
+корзину и заказ, вход администратором из шага 9, добавление товара с изображением.
 На VPS изображения сохраняются между перезапусками, в отличие от Render Free.
 
-### 12.2. Smoke-тесты с сервера
+### 13.2. Smoke-тесты с сервера
 
 ```bash
 cd /var/www/internet-shop
 sudo -u shop node scripts/smoke-test.js http://127.0.0.1      # All smoke tests passed
 ```
 
-### 12.3. Smoke-тесты со своего компьютера (Windows PowerShell, из каталога проекта)
+### 13.3. Smoke-тесты со своего компьютера (Windows PowerShell, из каталога проекта)
 
 ```powershell
 npm run smoke -- http://SERVER_IP
@@ -541,27 +544,29 @@ free -h                                            # память и swap
 
 | Симптом | Причина | Что делать |
 |---|---|---|
-| `http://SERVER_IP` не открывается (timeout) | не отмечено Allow HTTP traffic | VM instances → `internet-shop` → **Edit** → Networking → отметить → **Save** |
+| `http://SERVER_IP` не открывается (timeout) | порт 80 закрыт в Security List или в iptables | шаги 4.2 и 5.3; `sudo iptables -L INPUT -n --line-numbers` — правило dpt:80 должно стоять выше REJECT |
+| после перезагрузки сайт снова недоступен | правило iptables не сохранено | `sudo netfilter-persistent save` |
 | браузер сам переходит на `https://` и не открывает | в адресе набран `https` | открыть явно `http://SERVER_IP` |
 | `502 Bad Gateway` | служба не запущена или упала | `systemctl status`, `journalctl -u internet-shop -n 50` |
 | служба в цикле перезапусков, `Missing required environment variable` | не заполнен `/etc/internet-shop.env` | исправить файл, `sudo systemctl restart internet-shop` |
 | `JWT_SECRET must be at least 32 characters` | короткий секрет | `openssl rand -hex 32` |
-| `/health/ready` → 503 | неверный `DATABASE_URL` | проверка из шага 6.3 |
+| `/health/ready` → 503 | неверный `DATABASE_URL` | проверка из шага 7.2 |
 | `P1000 Authentication failed` при миграции | неверный пароль `shop_user` | `sudo -u postgres psql -c "ALTER ROLE shop_user PASSWORD '...';"` и env-файл |
-| `npm ci` завершается `Killed` | нехватка памяти | swap из шага 4 (`free -h`) |
+| `npm ci` завершается `Killed` | нехватка памяти | swap из шага 5.2 (`free -h`) |
 | `EACCES` при загрузке изображения | у `shop` нет прав на `storage` | `sudo chown -R shop:shop /var/www/internet-shop/storage` |
 | все клиенты получают 429 | `TRUST_PROXY` не `loopback` | исправить env-файл, перезапустить |
 | `git pull` → `Not possible to fast-forward` | история на GitHub переписана (force push) | `sudo -u shop -H git -C /var/www/internet-shop fetch origin && sudo -u shop -H git -C /var/www/internet-shop reset --hard origin/main`, затем `update.sh` |
 | `fatal: detected dubious ownership` | git запущен не от `shop` | выполнять git через `sudo -u shop -H` |
-| сменился внешний IP | машину останавливали кнопкой Stop | новый адрес — в README и отчёт |
-| пришло письмо о бюджете | создан платный ресурс | **Billing → Reports**, группировка по SKU: найти и удалить лишнее |
+| `curl http://127.0.0.1/...` сразу после `reload nginx` → 404 | ещё отвечают старые процессы Nginx | повторить через 2–3 секунды |
+| письмо Oracle «idle instance» / машина остановлена | Always Free-машину с низкой нагрузкой 7 дней Oracle может остановить | Compute → Instances → `internet-shop` → **Start**; данные и IP сохраняются |
+| `Permission denied (publickey)` | не тот ключ или пользователь | `ssh -i ~/.ssh/internet_shop_oracle ubuntu@SERVER_IP` |
 
 ---
 
 ## Итоговый контрольный список
 
-- [ ] Машина e2-micro в `us-central1` / `us-west1` / `us-east1`, диск Standard 30 GB, бюджет-оповещение создано.
-- [ ] Firewall Google Cloud: разрешён HTTP; swap 2 GB включён.
+- [ ] Аккаунт Oracle: Plan type Free Tier, способ оплаты не привязан; машина `VM.Standard.E2.1.Micro` (Always Free-eligible).
+- [ ] Порт 80 открыт в Security List и в iptables (сохранено `netfilter-persistent`); swap 2 GB включён.
 - [ ] Node.js ≥ 22.18, PostgreSQL слушает только `127.0.0.1`.
 - [ ] Роль `shop_user` — владелец `shop_db`, не суперпользователь.
 - [ ] Код в `/var/www/internet-shop`, владелец `shop`.
@@ -577,7 +582,7 @@ free -h                                            # память и swap
 
 ## Если нет банковской карты: Azure for Students
 
-Отличаются только шаги 1–3; с шага 4 всё одинаково (пользователь — `azureuser` вместо логина Google).
+Отличаются только шаги 1–4; с шага 5 всё одинаково, кроме шага 5.3 (в образе Azure нет правил iptables — пропустить) и пользователя `azureuser` вместо `ubuntu`.
 
 1. <https://azure.microsoft.com/free/students> → **Start free** → войти и подтвердить статус
    студента учебной почтой. Карта не нужна; принимают не каждую почту колледжа — проверяется

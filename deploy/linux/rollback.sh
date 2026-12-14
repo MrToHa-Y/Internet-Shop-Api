@@ -26,7 +26,11 @@ main() {
 
   echo "APP_VERSION=$CURRENT" > "$RELEASE_FILE"
   systemctl restart "$SERVICE"
-  sleep 3
+  # На слабом сервере (1 GB, доля CPU) запуск занимает несколько секунд: ждём готовности до 60 с.
+  for _ in $(seq 1 60); do
+    curl -fsS -o /dev/null http://127.0.0.1:3000/health/live 2>/dev/null && break
+    sleep 1
+  done
   systemctl is-active "$SERVICE"
   curl -fsS http://127.0.0.1:3000/health/ready && echo
   curl -fsS http://127.0.0.1/version && echo

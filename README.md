@@ -40,14 +40,14 @@ backend/
   middleware/       auth, валидация, загрузка файлов, rate limit, requestId, ошибки
   validators/       правила express-validator
 frontend/           клиентское приложение (страницы в pages/)
-prisma/             schema.prisma, миграции, seed.js
+prisma/             schema.prisma, миграции, seed.js, seed-images/ (фото товаров для seed)
 tests/unit/         Jest: сервисы с mock-зависимостями, без базы
 tests/integration/  Supertest: HTTP-маршруты на отдельной тестовой базе
 scripts/            smoke-test.js — проверка после развёртывания
 deploy/linux/       systemd unit, конфиг Nginx, скрипты обновления, отката и ежедневного backup
-docs/               схема БД, развёртывание, коллекция запросов, отчёт
 .github/workflows/  CI: тесты при каждом push
 render.yaml         Render Blueprint (Web Service + Postgres)
+api.http            коллекция запросов для REST Client
 ```
 
 ## Локальный запуск
@@ -59,13 +59,15 @@ npm install
 cp .env.example .env          # заполнить DATABASE_URL и JWT_SECRET
 npx prisma generate
 npm run db:deploy             # применить миграции
-npm run db:seed               # категории, товары, admin@example.com и user1@example.com
+npm run db:seed               # категории, товары с фото, admin@example.com и user1@example.com
 npm run dev                   # http://localhost:3000 — клиент и API
 ```
 
 Учётные записи seed для разработки: `admin@example.com` / `AdminExample123!`,
 `user1@example.com` / `Example123!`. В production seed создаёт администратора
-только с паролем из `SEED_ADMIN_PASSWORD`.
+только с паролем из `SEED_ADMIN_PASSWORD`. Seed повторно запускать безопасно: он не дублирует данные,
+не меняет пароли и не трогает фото, загруженные администратором, а пропавшие файлы фото из
+`prisma/seed-images` копирует заново (на Render диск временный).
 
 ## Переменные окружения
 
@@ -108,7 +110,7 @@ npm run test:integration         # только Supertest
 
 Ошибки возвращаются в едином формате `{ "error": "...", "details"?: [...], "requestId": "..." }`;
 тот же `requestId` есть в заголовке `X-Request-Id` и в логах сервера.
-Коллекция запросов для REST Client — [`docs/api.http`](docs/api.http).
+Коллекция запросов для REST Client — [`api.http`](api.http).
 
 Доступ: **все** — без токена, **user** — любой вошедший (`Authorization: Bearer <token>`), **admin** — роль admin.
 
@@ -165,15 +167,171 @@ npm run test:integration         # только Supertest
 
 ## База данных
 
-Схема и диаграмма сущностей — [`docs/DATABASE.md`](docs/DATABASE.md).
+PostgreSQL, доступ только через Prisma ORM (параметризованные запросы). Схема — [`prisma/schema.prisma`](prisma/schema.prisma),
+история изменений — [`prisma/migrations`](prisma/migrations); в production миграции применяет только `npx prisma migrate deploy`.
 
-## Развёртывание
+```mermaid
+erDiagram
+    users ||--o{ orders : "оформляет"
+    users ||--o| user_profiles : "имеет"
+    orders ||--|{ order_items : "содержит"
+    products ||--o{ order_items : "входит в"
+    categories ||--o{ products : "включает"
 
-- Render (PaaS): [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md), Blueprint [`render.yaml`](render.yaml).
-- Ubuntu Server на бесплатной VM Oracle Cloud (systemd + Nginx), схема и контрольный список обновления: [`docs/DEPLOY_LINUX.md`](docs/DEPLOY_LINUX.md).
-- Проверка после любого развёртывания: `npm run smoke -- <адрес>`.
+    users {
+        int id PK
+        varchar(100) name
+        varchar(150) email UK
+        text password_hash "argon2id"
+        text role "user | admin"
+    }
 
-## Отчёт по практике
+    user_profiles {
+        int user_id PK, FK
+        varchar(30) phone
+        varchar(250) address
+    }
 
-- Оформленный по МР-1 отчёт: [Word](<docs/Отчет по учебной практике ПМ4.docx>), [PDF](<docs/Отчет по учебной практике ПМ4.pdf>).
-- Краткая версия в Markdown: [`docs/REPORT.md`](docs/REPORT.md).
+    categories {
+        int id PK
+        varchar(100) name UK
+        text slug UK
+    }
+
+    products {
+        int id PK
+        varchar(150) name
+        int price "CHECK > 0"
+        text description
+        boolean in_stock
+        int category_id FK
+        text image_name "имя, созданное сервером"
+        text image_mime "image/jpeg | image/png"
+        int image_size "до 5 MB"
+    }
+
+    orders {
+        int id PK
+        int user_id FK
+        varchar(30) status "new"
+        timestamptz created_at
+    }
+
+    order_items {
+        int order_id PK, FK
+        int product_id PK, FK
+        int quantity "CHECK > 0"
+        int price "цена на момент заказа"
+    }
+```
+
+| Таблица | Назначение | Ключи и ограничения |
+|---|---|---|
+| `users` | покупатели и администраторы | `email` уникален; хранится только хеш пароля |
+| `user_profiles` | контактные данные (1:1 с `users`) | PK = FK `user_id` |
+| `categories` | категории каталога | `name` и `slug` уникальны |
+| `products` | товары | FK `category_id`; `price > 0`; поля изображения заполнены все вместе или пусты (CHECK) |
+| `orders` | заказы | FK `user_id`; `created_at` по умолчанию — время создания |
+| `order_items` | позиции заказа | составной PK (`order_id`, `product_id`); цена фиксируется при оформлении |
+
+Цена в позиции заказа копируется при оформлении, поэтому изменение цены не меняет старые заказы.
+Внешние ключи без каскадного удаления: товар из заказа и категорию с товарами удалить нельзя (409).
+Деньги хранятся целыми числами (тенге).
+
+## Развёртывание на Render
+
+Конфигурация — [`render.yaml`](render.yaml) (Blueprint): Web Service на Node.js 22 и Render Postgres в регионе Frankfurt.
+
+1. Render Dashboard → **New → Blueprint** → репозиторий → ввести `SEED_ADMIN_EMAIL` и `SEED_ADMIN_PASSWORD`.
+2. Build: `npm ci && npx prisma generate`; Start: `npm run db:deploy && npm run db:seed && npm start`.
+3. `JWT_SECRET` генерирует Render, `DATABASE_URL` подставляется из базы, `TRUST_PROXY=1`.
+4. Новая версия собирается после push в `main` только при зелёном CI (`autoDeployTrigger: checksPass`) и получает
+   трафик, когда `GET /health/ready` отвечает 200.
+
+Ограничения бесплатного плана: сервис засыпает после 15 минут без запросов (первый запрос — до минуты),
+бесплатная база удаляется через 30 дней, загруженные файлы пропадают при перезапуске (фото seed восстанавливаются).
+
+## Развёртывание на Linux-сервере (Ubuntu, systemd, Nginx)
+
+Сервер: бесплатная VM Oracle Cloud (Always Free, VM.Standard.E2.1.Micro, 1 GB RAM + swap 2 GB), Ubuntu 24.04,
+Node.js 22, PostgreSQL 16, Nginx 1.24. Файлы конфигурации — в [`deploy/linux`](deploy/linux).
+
+### Схема
+
+```mermaid
+flowchart LR
+    client[Браузер / curl] -- ":80" --> sl[Security List Oracle<br/>открыты 22 и 80]
+    sl --> ipt[iptables сервера<br/>открыты 22 и 80]
+    ipt --> nginx[Nginx<br/>reverse proxy]
+    nginx -- "127.0.0.1:3000" --> node[systemd: internet-shop.service<br/>User=shop, Node.js 22]
+    node -- "127.0.0.1:5432" --> pg[(PostgreSQL<br/>shop_db)]
+    node --> files[/storage/product-images/]
+    env[/etc/internet-shop.env<br/>root:shop 640/] -. EnvironmentFile .-> node
+    node -. JSON-логи .-> journal[journald]
+    cron[cron 03:30<br/>backup.sh] -. pg_dump .-> pg
+```
+
+Снаружи открыты только порты 22 и 80; Node.js и PostgreSQL слушают только `127.0.0.1`.
+
+| Файл | Назначение | Место на сервере |
+|---|---|---|
+| `internet-shop.service` | unit systemd: автозапуск, перезапуск при сбое, пользователь `shop` | `/etc/systemd/system/` |
+| `nginx-internet-shop.conf` | reverse proxy на `127.0.0.1:3000`, `X-Forwarded-For`, `X-Request-Id`, тело до 6 MB | `/etc/nginx/sites-available/internet-shop` |
+| `internet-shop.env.example` | образец секретов (`DATABASE_URL`, `JWT_SECRET`, `HOST=127.0.0.1`, `TRUST_PROXY=loopback`) | `/etc/internet-shop.env`, права `640` |
+| `update.sh` | выпуск обновления с backup, проверками и smoke-тестами | запускается из `/var/www/internet-shop` |
+| `rollback.sh` | откат кода на указанный commit | запускается из `/var/www/internet-shop` |
+| `backup.sh` | ежедневный `pg_dump`, хранение 14 дней | `/usr/local/sbin/internet-shop-backup`, `/etc/cron.d/` |
+
+Первичная установка кратко: swap 2 GB → Node.js 22 (NodeSource), `postgresql`, `nginx` → роль `shop_user` и база
+`shop_db` → системный пользователь `shop` и `git clone` в `/var/www/internet-shop` → `/etc/internet-shop.env` →
+`npm ci --omit=dev`, `npx prisma generate`, `npm run db:deploy`, `npm run db:seed` → unit systemd → сайт Nginx →
+открыть порт 80 в Security List и в iptables (`netfilter-persistent save`).
+
+### Обновление
+
+```bash
+cd /var/www/internet-shop
+sudo bash deploy/linux/update.sh
+```
+
+Скрипт останавливается на первой ошибке: проверяет службу и запоминает commit → `pg_dump` в `/var/backups/internet-shop` →
+`git pull --ff-only` → `npm ci --omit=dev`, `prisma generate`, `prisma migrate deploy` → перезапуск службы и ожидание
+готовности до 60 с → `/health/live`, `/health/ready` (через Nginx), `/version` с новым commit → smoke-тесты → команда отката.
+
+### Контрольный список обновления и проверки API
+
+**До обновления**
+- [ ] CI в GitHub Actions для выпускаемого commit зелёный.
+- [ ] Новые миграции просмотрены: нет удаления столбцов и таблиц с данными.
+- [ ] Новые переменные из `.env.example` добавлены в `/etc/internet-shop.env`.
+- [ ] Записан текущий commit, сделан backup базы (`update.sh` делает это сам).
+
+**Обновление**
+- [ ] `git pull --ff-only`, `npm ci --omit=dev`, `npx prisma generate`.
+- [ ] `npx prisma migrate deploy` — только `deploy`, никогда `migrate dev` / `reset` на сервере.
+- [ ] `sudo systemctl restart internet-shop`.
+
+**Проверка**
+- [ ] `systemctl is-active internet-shop` → `active`.
+- [ ] `curl -f http://127.0.0.1:3000/health/live` → 200.
+- [ ] `curl -f http://127.0.0.1/health/ready` → 200 (через Nginx, база доступна).
+- [ ] `curl http://127.0.0.1/version` → новый commit.
+- [ ] `npm run smoke -- http://127.0.0.1` → `All smoke tests passed`.
+- [ ] В браузере: каталог, вход, оформление заказа.
+- [ ] `journalctl -u internet-shop -n 50` — нет записей `error` / `fatal`.
+
+### Откат
+
+```bash
+sudo bash deploy/linux/rollback.sh <commit>   # commit выводит update.sh в конце
+```
+
+Если новая миграция испортила данные: остановить службу, пересоздать `shop_db`, загрузить backup из
+`/var/backups/internet-shop` через `psql`, затем `rollback.sh`.
+
+### Проверка после любого развёртывания
+
+```bash
+npm run smoke -- https://internet-shop-api-kcfq.onrender.com
+npm run smoke -- http://92.6.20.197
+```

@@ -2,6 +2,10 @@
 // безопасен: существующие записи не дублируются, пароли не перезаписываются.
 import "dotenv/config"
 
+import { access, copyFile, mkdir, stat } from "node:fs/promises"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+
 import { createPrismaClient } from "../backend/config/prismaClient.js"
 import { hash } from "../backend/services/passwordService.js"
 
@@ -14,15 +18,32 @@ const CATEGORIES = [
   { name: "Мониторы", slug: "monitors" },
 ]
 
+// image — файл в prisma/seed-images; в каталоге изображений он хранится под
+// постоянным именем seedImageName(n), так как API принимает только имена-UUID.
 const PRODUCTS = [
-  { name: "Laptop Pro", price: 420000, category: "laptops", description: "14 дюймов, 16 ГБ ОЗУ, SSD 512 ГБ" },
-  { name: "Laptop Air", price: 310000, category: "laptops", description: "Лёгкий ноутбук для учёбы, 13 дюймов" },
-  { name: "Wireless Mouse", price: 12000, category: "accessories", description: "Беспроводная мышь, 2.4 ГГц" },
-  { name: "Mechanical Keyboard", price: 38000, category: "accessories", description: "Механическая клавиатура с подсветкой" },
-  { name: "USB-C Hub", price: 15500, category: "accessories", description: "7 портов: HDMI, USB 3.0, кардридер" },
-  { name: "Monitor 27 QHD", price: 145000, category: "monitors", description: "27 дюймов, 2560×1440, IPS" },
-  { name: "Monitor 24 FHD", price: 79000, category: "monitors", description: "24 дюйма, 1920×1080", inStock: false },
+  { name: "Laptop Pro", price: 420000, category: "laptops", description: "14 дюймов, 16 ГБ ОЗУ, SSD 512 ГБ", image: "01-laptop-pro.jpg" },
+  { name: "Laptop Air", price: 310000, category: "laptops", description: "Лёгкий ноутбук для учёбы, 13 дюймов", image: "02-laptop-air.jpg" },
+  { name: "Wireless Mouse", price: 12000, category: "accessories", description: "Беспроводная мышь, 2.4 ГГц", image: "03-wireless-mouse.jpg" },
+  { name: "Mechanical Keyboard", price: 38000, category: "accessories", description: "Механическая клавиатура с подсветкой", image: "04-mechanical-keyboard.jpg" },
+  { name: "USB-C Hub", price: 15500, category: "accessories", description: "7 портов: HDMI, USB 3.0, кардридер", image: "05-usb-c-hub.jpg" },
+  { name: "Monitor 27 QHD", price: 145000, category: "monitors", description: "27 дюймов, 2560×1440, IPS", image: "06-monitor-27-qhd.jpg" },
+  { name: "Monitor 24 FHD", price: 79000, category: "monitors", description: "24 дюйма, 1920×1080", inStock: false, image: "07-monitor-24-fhd.jpg" },
 ]
+
+const SEED_IMAGE_DIR = fileURLToPath(new URL("./seed-images", import.meta.url))
+// Тот же каталог, что в backend/config/env.js.
+const UPLOAD_DIR = process.env.UPLOAD_DIR?.trim() || fileURLToPath(new URL("../storage/product-images", import.meta.url))
+
+const seedImageName = (n) => `5eed0000-0000-4000-8000-${String(n).padStart(12, "0")}.jpg`
+
+async function exists(path) {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}
 
 function seedAccount(role, defaults) {
   const prefix = `SEED_${role.toUpperCase()}`
@@ -56,15 +77,38 @@ async function seedCategories() {
 }
 
 async function seedProducts(categories) {
-  for (const { category, inStock = true, ...product } of PRODUCTS) {
-    const existing = await prisma.product.findFirst({ where: { name: product.name } })
+  let images = 0
 
-    if (!existing) {
-      await prisma.product.create({
-        data: { ...product, inStock, categoryId: categories[category].id },
-      })
-    }
+  for (const [index, { category, inStock = true, image, ...product }] of PRODUCTS.entries()) {
+    const existing = await prisma.product.findFirst({ where: { name: product.name } })
+      ?? await prisma.product.create({ data: { ...product, inStock, categoryId: categories[category].id } })
+
+    if (await seedProductImage(existing, image, seedImageName(index + 1))) images += 1
   }
+
+  return images
+}
+
+// Изображение из seed ставится товару без своего изображения. Фото, загруженное
+// администратором, не трогаем. Пропавший файл (временный диск Render) копируется заново.
+async function seedProductImage(product, image, imageName) {
+  if (product.imageName && product.imageName !== imageName) return false
+
+  const source = join(SEED_IMAGE_DIR, image)
+  const target = join(UPLOAD_DIR, imageName)
+
+  await mkdir(UPLOAD_DIR, { recursive: true })
+  if (!(await exists(target))) await copyFile(source, target)
+
+  if (!product.imageName) {
+    const { size } = await stat(source)
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { imageName, imageMime: "image/jpeg", imageSize: size },
+    })
+  }
+
+  return true
 }
 
 async function seedUser(account) {
@@ -93,7 +137,7 @@ async function seedUser(account) {
 async function main() {
   const categories = await seedCategories()
 
-  await seedProducts(categories)
+  const images = await seedProducts(categories)
 
   const accounts = [
     seedAccount("admin", { name: "Администратор", email: "admin@example.com", password: "AdminExample123!" }),
@@ -108,7 +152,7 @@ async function main() {
     console.log("Seed: accounts without SEED_*_PASSWORD were skipped in production")
   }
 
-  console.log(`Seed: ${CATEGORIES.length} categories, ${PRODUCTS.length} products checked`)
+  console.log(`Seed: ${CATEGORIES.length} categories, ${PRODUCTS.length} products checked, ${images} seed images in place`)
 }
 
 try {
